@@ -320,6 +320,151 @@
         outline-offset: 2px;
       }
 
+      /* The last swatch in a row of colours: a rainbow ring for a colour of
+         one's own, the colour picked inside it, or + before one is. */
+      .swatch.custom {
+        position: relative;
+        background: conic-gradient(#f28b82, #fbbc04, #ccff90, #a7ffeb, #aecbfa, #d7aefb, #f28b82);
+      }
+
+      .swatch.custom::after {
+        content: '';
+        position: absolute;
+        inset: 4px;
+        border-radius: 50%;
+        background: var(--swatch, var(--paper));
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+      }
+
+      .swatch.custom.empty::after {
+        background: var(--paper);
+      }
+
+      .swatch.custom.empty::before {
+        content: '+';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        font: 700 13px/1 var(--words);
+        color: var(--text-2);
+      }
+
+      /* A colourway's swatch shows each of its colours round the circle. */
+      .swatch.way {
+        background: var(--way);
+      }
+
+      /* A custom colourway's furs, each opening the picker. */
+      .slots {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 2px 0 0;
+      }
+
+      .slots[hidden],
+      .setting[hidden] {
+        display: none;
+      }
+
+      .slot {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border: 0;
+        background: none;
+        color: var(--text-1);
+        font: 500 13px var(--words);
+        padding: 3px 6px 3px 3px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+
+      .slot:hover {
+        background: var(--hover);
+      }
+
+      .slot i {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--swatch);
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+      }
+
+      .slot.open i {
+        box-shadow:
+          inset 0 0 0 1px rgba(0, 0, 0, 0.15),
+          0 0 0 2px var(--paper),
+          0 0 0 4px var(--chosen);
+      }
+
+      .slot:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      /* The colour picker, on the window's paper beside what opened it. */
+      .picker {
+        position: absolute;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: 200px;
+        padding: 12px;
+        background: var(--paper);
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+      }
+
+      .picker[hidden] {
+        display: none;
+      }
+
+      .picker hex-color-picker {
+        width: 200px;
+        height: 170px;
+      }
+
+      .picker .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .picker hex-input {
+        display: block;
+        flex: 0 0 96px;
+      }
+
+      .picker hex-input::part(input) {
+        box-sizing: border-box;
+        width: 96px;
+        padding: 4px 6px;
+        font: 13px Consolas, monospace;
+        color: var(--text-1);
+        background: var(--paper-2);
+        border: 1px solid var(--edge);
+        border-radius: 6px;
+        user-select: text;
+      }
+
+      .picker .done {
+        margin-left: auto;
+        white-space: nowrap;
+        border: 0;
+        border-radius: 7px;
+        background: var(--chosen);
+        color: var(--chosen-text);
+        font: 500 13px var(--words);
+        padding: 4px 12px;
+        cursor: pointer;
+      }
+
       /* With the cans hidden, their colours wait, greyed. */
       .is-off {
         opacity: 0.45;
@@ -341,31 +486,44 @@
     <main>
       <div data-page="looks">
         <section>
-          <h2 data-i18n="look.cat"></h2>
+          <h2 data-i18n="look.pet"></h2>
           <div class="setting">
+            <div class="what" data-i18n="look.animal"></div>
+            <div class="segments" data-look="animal"></div>
+          </div>
+          <div class="setting" data-cat-only>
             <div class="what" data-i18n="look.coat"></div>
             <div class="segments" data-look="coat"></div>
+          </div>
+          <div class="setting wide">
+            <div class="what"><span data-i18n="look.colourway"></span><span class="named" data-named="coatWay"></span></div>
+            <div class="swatches" data-look="coatWay"></div>
+            <div class="slots" data-slots hidden></div>
           </div>
           <div class="setting">
             <div class="what"><span data-i18n="look.size"></span><small data-i18n="look.sizeHint"></small></div>
             <div class="segments" data-look="size"></div>
           </div>
-          <div class="setting wide" data-follows-place>
+          <div class="setting wide" data-follows-place data-cat-only>
             <div class="what"><span data-i18n="look.cushion"></span><span class="named" data-named="cushion"></span></div>
             <div class="swatches" data-look="cushion"></div>
           </div>
+          <div class="setting wide" data-animal-only hidden>
+            <div class="what"><span data-bed-label></span><span class="named" data-named="bed"></span></div>
+            <div class="swatches" data-look="bed"></div>
+          </div>
         </section>
         <section>
-          <h2 data-i18n="look.cans"></h2>
+          <h2 data-i18n="look.cans" data-millet="look.millet"></h2>
           <div class="setting">
-            <div class="what"><span data-i18n="look.cansShown"></span><small data-i18n="look.cansShownHint"></small></div>
-            <button class="switch" data-switch="cansShown" role="switch" data-i18n="[aria-label]look.cansShown"><i></i></button>
+            <div class="what"><span data-i18n="look.cansShown" data-millet="look.milletShown"></span><small data-i18n="look.cansShownHint"></small></div>
+            <button class="switch" data-switch="cansShown" role="switch" data-i18n="[aria-label]look.cansShown" data-millet="[aria-label]look.milletShown"><i></i></button>
           </div>
           <div class="setting wide" data-needs-cans>
-            <div class="what"><span data-i18n="look.canLabel"></span><span class="named" data-named="canLabel"></span></div>
+            <div class="what"><span data-i18n="look.canLabel" data-millet="look.milletBow"></span><span class="named" data-named="canLabel"></span></div>
             <div class="swatches" data-look="canLabel"></div>
           </div>
-          <div class="setting wide" data-needs-cans>
+          <div class="setting wide" data-needs-cans data-cans-only>
             <div class="what"><span data-i18n="look.canFood"></span><span class="named" data-named="canFood"></span></div>
             <div class="swatches" data-look="canFood"></div>
           </div>
@@ -388,7 +546,15 @@
         </section>
       </div>
     </main>
+    <div class="picker" id="picker" hidden>
+      <hex-color-picker></hex-color-picker>
+      <div class="row">
+        <hex-input prefixed></hex-input>
+        <button class="done" data-i18n="look.done"></button>
+      </div>
+    </div>
     <script src="../node_modules/i18next/dist/umd/i18next.min.js"></script>
+    <script src="vendor/colorful.js"></script>
     <script src="text.js"></script>
     <script src="poses.js"></script>
     <script src="place-art.js"></script>

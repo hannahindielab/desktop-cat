@@ -1,7 +1,7 @@
 {
   "name": "desktop-cat",
   "productName": "DesktopCat",
-  "version": "1.29.0",
+  "version": "1.34.0",
   "private": true,
   "description": "A cat on the desktop that follows what Claude is doing in every conversation",
   "license": "MIT",
@@ -11,15 +11,18 @@
     "start": "electron .",
     "poses": "node tools/build-poses.mjs",
     "cans": "node tools/build-cans.mjs",
+    "vendor": "node tools/build-vendor.mjs",
     "site-art": "node tools/build-site-art.mjs",
-    "test": "node --test test/mood.test.js test/praise.test.js test/prefs.test.js test/usage.test.js test/i18n.test.js test/updates.test.js test/claude-cat.test.js && electron test/self-test.js",
+    "test": "node --test test/mood.test.js test/praise.test.js test/prefs.test.js test/colours.test.js test/usage.test.js test/i18n.test.js test/updates.test.js test/claude-cat.test.js && electron test/self-test.js",
     "package": "electron-builder --win nsis --x64 --publish never",
     "package:zip": "electron-packager . DesktopCat --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=\"^/test\" --ignore=\"^/dist\" --ignore=\"^/tools\""
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
     "electron": "44.9.0",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "esbuild": "0.24.2",
+    "vanilla-colorful": "0.7.2"
   },
   "dependencies": {
     "electron-updater": "6.8.11",

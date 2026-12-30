@@ -37,6 +37,12 @@ function show(notice) {
   document.title = notice.windowTitle
   document.documentElement.lang = notice.language
   const poses = window.POSES[notice.coat] ?? window.POSES.calico
+  // The face in the furs the cat wears (src/colours.js).
+  for (const [name, colour] of Object.entries(notice.fur ?? {})) {
+    if (name.startsWith('--fur-')) {
+      band.style.setProperty(name, colour)
+    }
+  }
   band.append(faceOf(poses.waiting))
 
   main.append(element('h1', '', notice.title))

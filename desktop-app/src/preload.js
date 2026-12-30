@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('desktopCat', {
   onMeow: meow => ipcRenderer.on('cat:meow', () => meow()),
   onCoat: wear => ipcRenderer.on('cat:coat', (_, coat) => wear(coat)),
   onCushion: lieOn => ipcRenderer.on('cat:cushion', (_, colours) => lieOn(colours)),
+  // The furs' colours, as the page's variables (src/colours.js).
+  onFur: paint => ipcRenderer.on('cat:fur', (_, variables) => paint(variables)),
   onPlace: goTo => ipcRenderer.on('cat:place', (_, place) => goTo(place)),
   onEffects: play => ipcRenderer.on('cat:effects', (_, isOn) => play(isOn)),
   onUsage: fill => ipcRenderer.on('cat:usage', (_, cans) => fill(cans)),

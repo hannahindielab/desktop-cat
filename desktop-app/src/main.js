@@ -26,21 +26,30 @@ const {
   writePraise,
 } = require('./praise')
 const {
+  ANIMALS,
   CAN_FOODS,
   CAN_LABELS,
   COATS,
   CUSHIONS,
+  DEFAULT_ANIMAL,
   PLACES,
+  animalOf,
+  bedOf,
   canFoodOf,
   canLabelOf,
+  coatCustomOf,
   coatOf,
+  coatWayOf,
   cushionNow,
   cushionOf,
+  furOf,
   isVoiceOn,
+  lookOf,
   placeOf,
   readPrefs,
   writePrefs,
 } = require('./prefs')
+const { COAT_COLOURS, CUSTOM, furVariables, isColour } = require('./colours')
 const { cansOf, levelOf, readUsage, usageLeft } = require('./usage')
 // Every word the cat shows comes from the tables in src/locales.
 const {
@@ -87,6 +96,8 @@ const DEFAULTS = {
   effectsOn: true,
   cansShown: true,
   canLabel: CAN_LABELS[0].id,
+  // The label colour picked for 'custom', once one has been.
+  canLabelCustom: null,
   canFood: CAN_FOODS[0].id,
   // Once a day the cat looks on GitHub for a new version of itself, and asks
   // before it updates (the menu's 自動檢查更新).
@@ -283,12 +294,20 @@ function setAutoUpdate(isOn) {
   }
 }
 
+/** The page's colour variables for the coat the cat wears now, in its furs
+    (src/colours.js); another animal's, in its colours and its bed's. */
+const furNow = prefs => {
+  const look = lookOf(prefs)
+  return furVariables(look, furOf(prefs, look), animalOf(prefs) === DEFAULT_ANIMAL ? null : bedOf(prefs, look).colour)
+}
+
 /** What every notice window starts with: its title, the language its words
-    are in, and the cat's coat for the face at its top. */
+    are in, and the cat's coat and furs for the face at its top. */
 const noticeBase = () => ({
   windowTitle: t('app.name'),
   language: currentLanguage(),
-  coat: coatOf(readPrefs(PREFS_FILE)),
+  coat: lookOf(readPrefs(PREFS_FILE)),
+  fur: furNow(readPrefs(PREFS_FILE)),
 })
 
 /** Tells the person of a new version, in the cat's own window, and answers
@@ -508,10 +527,44 @@ function setEffects(isOn) {
   showScreenEffects()
 }
 
-// The Claude cat puts on the same coat when it next looks.
+// The Claude cat puts on the same coat when it next looks, in the colourway
+// kept for that coat.
 function setCoat(id) {
   writePrefs(PREFS_FILE, { coat: id })
-  win.webContents.send('cat:coat', id)
+  // Its furs' colours first, so the coat never shows a moment in the last one's.
+  sendFur(readPrefs(PREFS_FILE))
+  win.webContents.send('cat:coat', lookOf(readPrefs(PREFS_FILE)))
+}
+
+// Another animal, or the cat again in the coat it had; the Claude cat becomes
+// the same animal when it next looks.
+function setAnimal(id) {
+  writePrefs(PREFS_FILE, { animal: id })
+  sendFur(readPrefs(PREFS_FILE))
+  win.webContents.send('cat:coat', lookOf(readPrefs(PREFS_FILE)))
+}
+
+const sendFur = prefs => win.webContents.send('cat:fur', furNow(prefs))
+/** A choice kept for each coat, as an object to add one coat's to. */
+const perCoat = kept => (typeof kept === 'object' && kept !== null && !Array.isArray(kept) ? kept : {})
+
+// The coat's colourway, kept for that coat, so each coat keeps its own (and
+// each other animal its own); the Claude cat dresses the same when it next looks.
+function setCoatWay(way) {
+  const prefs = readPrefs(PREFS_FILE)
+  writePrefs(PREFS_FILE, { coatWay: { ...perCoat(prefs.coatWay), [lookOf(prefs)]: way } })
+  sendFur(readPrefs(PREFS_FILE))
+}
+
+// One fur of the coat's custom colourway (or a role of another animal's), which it then wears.
+function setCoatFur({ fur, colour }) {
+  const prefs = readPrefs(PREFS_FILE)
+  const coat = lookOf(prefs)
+  writePrefs(PREFS_FILE, {
+    coatWay: { ...perCoat(prefs.coatWay), [coat]: CUSTOM },
+    coatCustom: { ...perCoat(prefs.coatCustom), [coat]: { ...coatCustomOf(prefs, coat), [fur]: colour.toUpperCase() } },
+  })
+  sendFur(readPrefs(PREFS_FILE))
 }
 
 // The cans' look, the desktop cat's alone: shown or not, label and meat.
@@ -520,7 +573,7 @@ function sendCans() {
 
   win.webContents.send('cat:cans', {
     shown: settings.cansShown,
-    label: canLabelOf(settings.canLabel).colour,
+    label: canLabelOf(settings.canLabel, settings.canLabelCustom).colour,
     food: { food: food.food, dark: food.dark, light: food.light },
   })
 }
@@ -539,6 +592,30 @@ const sendCushion = cushion =>
 function setCushion(id) {
   writePrefs(PREFS_FILE, { cushion: id })
   sendCushion(cushionNow(readPrefs(PREFS_FILE)))
+}
+
+// A cushion of the colour picked, its seams to match (src/colours.js).
+function setCushionCustom(colour) {
+  writePrefs(PREFS_FILE, { cushion: CUSTOM, cushionCustom: colour.toUpperCase() })
+  sendCushion(cushionNow(readPrefs(PREFS_FILE)))
+}
+
+// Another animal's bed (the cockatiel's branch, say), kept for
+// that animal; its colour, and its lines to match, go with its other colours.
+function setBed(id) {
+  const prefs = readPrefs(PREFS_FILE)
+  writePrefs(PREFS_FILE, { bed: { ...perCoat(prefs.bed), [lookOf(prefs)]: id } })
+  sendFur(readPrefs(PREFS_FILE))
+}
+
+function setBedCustom(colour) {
+  const prefs = readPrefs(PREFS_FILE)
+  const animal = lookOf(prefs)
+  writePrefs(PREFS_FILE, {
+    bed: { ...perCoat(prefs.bed), [animal]: CUSTOM },
+    bedCustom: { ...perCoat(prefs.bedCustom), [animal]: colour.toUpperCase() },
+  })
+  sendFur(readPrefs(PREFS_FILE))
 }
 
 function buildMenu() {
@@ -702,13 +779,30 @@ async function setLanguage(language) {
 /** How the cat and its cans look now, for the appearance window. */
 function lookNow() {
   const prefs = readPrefs(PREFS_FILE)
+  const coat = coatOf(prefs)
+  // The drawing worn: the coat, or the other animal, whose colourways show.
+  const look = lookOf(prefs)
+  const cushion = cushionOf(prefs)
+  const label = canLabelOf(settings.canLabel, settings.canLabelCustom)
+  const bed = animalOf(prefs) === DEFAULT_ANIMAL ? null : bedOf(prefs, look)
 
   return {
-    coat: coatOf(prefs),
+    animal: animalOf(prefs),
+    coat,
+    coatWay: coatWayOf(prefs, look),
+    // The custom colourway's furs, picked or not, for its buttons.
+    coatCustom: coatCustomOf(prefs, look),
+    // Another animal's bed chosen, and its custom colour if one was picked.
+    bed: bed?.id ?? null,
+    bedCustom: bed?.custom ?? null,
     size: settings.size,
-    cushion: cushionOf(prefs).id,
+    cushion: cushion.id,
+    cushionCustom: isColour(prefs.cushionCustom) ? prefs.cushionCustom.toUpperCase() : null,
     cansShown: settings.cansShown,
-    canLabel: canLabelOf(settings.canLabel).id,
+    canLabel: label.id,
+    canLabelCustom: isColour(settings.canLabelCustom) ? settings.canLabelCustom : null,
+    // The picture's colours: the furs, and a custom cushion and label.
+    paint: { fur: furNow(prefs), cushion: { colour: cushion.colour, seam: cushion.seam }, label: label.colour },
     canFood: canFoodOf(settings.canFood).id,
     place: placeOf(prefs).id,
     placeVolume: settings.placeVolume,
@@ -720,7 +814,10 @@ function lookNow() {
 // unless it is one of these. The right-click menu's 環境 asks the same way,
 // so the window, if open, shows what it chose.
 const LOOK_CHOICES = {
+  animals: ANIMALS,
   coats: COATS,
+  // Each coat's furs as people pick them, its colours as drawn, and its colourways.
+  coatColours: COAT_COLOURS,
   sizes: SIZES.map(({ id }) => ({ id })),
   cushions: CUSHIONS,
   labels: CAN_LABELS,
@@ -728,12 +825,35 @@ const LOOK_CHOICES = {
   places: PLACES,
   placeVolumes: VOLUMES,
 }
+/** Whether a colourway is one the coat (or other animal) worn now has, or the custom one. */
+const isWayNow = way => {
+  const coat = lookOf(readPrefs(PREFS_FILE))
+  return way === CUSTOM || (COAT_COLOURS[coat]?.ways ?? []).some(each => each.id === way)
+}
+/** Whether a change of fur names one the coat (or other animal) worn now is picked by, and a colour. */
+const isFurNow = change => {
+  const coat = lookOf(readPrefs(PREFS_FILE))
+  return (COAT_COLOURS[coat]?.slots ?? []).includes(change?.fur) && isColour(change?.colour)
+}
+/** Whether a bed is one the other animal worn now has. */
+const isBedNow = id => {
+  const prefs = readPrefs(PREFS_FILE)
+  return animalOf(prefs) !== DEFAULT_ANIMAL && (COAT_COLOURS[lookOf(prefs)]?.bed?.beds ?? []).some(bed => bed.id === id)
+}
+const isAnimalNow = () => animalOf(readPrefs(PREFS_FILE)) !== DEFAULT_ANIMAL
 const LOOKS = {
+  animal: id => ANIMALS.some(animal => animal.id === id) && setAnimal(id),
   coat: id => COATS.some(coat => coat.id === id) && setCoat(id),
+  coatWay: way => isWayNow(way) && setCoatWay(way),
+  coatFur: change => isFurNow(change) && setCoatFur(change),
   size: id => SIZES.some(size => size.id === id) && setSize(id),
   cushion: id => CUSHIONS.some(cushion => cushion.id === id) && setCushion(id),
+  cushionCustom: colour => isColour(colour) && setCushionCustom(colour),
+  bed: id => isBedNow(id) && setBed(id),
+  bedCustom: colour => isColour(colour) && isAnimalNow() && setBedCustom(colour),
   cansShown: isOn => typeof isOn === 'boolean' && setCans({ cansShown: isOn }),
   canLabel: id => CAN_LABELS.some(label => label.id === id) && setCans({ canLabel: id }),
+  canLabelCustom: colour => isColour(colour) && setCans({ canLabel: CUSTOM, canLabelCustom: colour.toUpperCase() }),
   canFood: id => CAN_FOODS.some(food => food.id === id) && setCans({ canFood: id }),
   place: id => PLACES.some(place => place.id === id) && setPlace(id),
   placeVolume: id => VOLUMES.some(volume => volume.id === id) && setSound({ placeVolume: id }),
@@ -921,7 +1041,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'), {
     query: {
       room: String(ROOM),
-      coat: coatOf(prefs),
+      coat: lookOf(prefs),
+      fur: JSON.stringify(furNow(prefs)),
       cushion: cushion.colour,
       cushionSeam: cushion.seam,
       place: placeOf(prefs).id,
@@ -992,7 +1113,8 @@ function connectCat() {
       shownCans = null
       sendSound()
       const prefs = readPrefs(PREFS_FILE)
-      win.webContents.send('cat:coat', coatOf(prefs))
+      win.webContents.send('cat:coat', lookOf(prefs))
+      sendFur(prefs)
       sendPlace(prefs)
       win.webContents.send('cat:effects', settings.effectsOn)
       showScreenEffects()

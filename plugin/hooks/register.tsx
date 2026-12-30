@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register, SessionRateLimit } from 'claude-code'
 
-import type { Coat, Cushion, Mood, Place } from '../types'
+import type { Animal, Coat, Cushion, Mood, Place } from '../types'
+import { ANIMAL_NAMES, animalPosesWearing } from './animals'
+import type { AnimalPoses } from './animals'
 import {
   COATS,
   CUSHIONS,
@@ -13,6 +15,8 @@ import {
   cushionColours,
   posesOn,
 } from './cats'
+import { CUSTOM, animalFurIn, bedColourIn, furIn, isColour } from './colours'
+import type { FurColours } from './colours'
 import { PLACE_ART } from './place-art'
 import type { PlaceName } from './place-art'
 import { SOURCE, TABLES, pickLanguage, systemLanguages, textIn } from './text'
@@ -20,29 +24,49 @@ import type { Say } from './text'
 
 const PANE = 'cat'
 
-// Claude talks with a touch of cat, until the person turns it off: by default
-// a little more, with what it does told the way a cat would, or on request
-// just a little in every reply.
+// Claude talks with a touch of the animal it is on the desktop, until the
+// person turns it off: by default a little more, with what it does told the
+// way that animal would, or on request just a little in every reply. The cat
+// says 喵 and purrs; the cockatiel chirps 啾 and raises its crest (her pick,
+// 2026-11-24). An animal with no voice of its own yet speaks as the cat.
 const VOICE_SECTION = 'desktop-cat:voice'
-const KEEP_TO_WORK = `- Everything else stays exactly as you would write it: clear, complete and concise. A cat touch takes the place of words rather than adding sentences. Never baby talk, doubled syllables or strings of emoji.
-- Keep the cat out of code, commands, file names, quotes, commit messages, pull requests, and anything you write into files or send to other people.
-- When the user is upset, or the matter is serious, leave the cat out entirely.`
-const VOICES = {
+const keepToWork = (animal: string) => `- Everything else stays exactly as you would write it: clear, complete and concise. A ${animal} touch takes the place of words rather than adding sentences. Never baby talk, doubled syllables or strings of emoji.
+- Keep the ${animal} out of code, commands, file names, quotes, commit messages, pull requests, and anything you write into files or send to other people.
+- When the user is upset, or the matter is serious, leave the ${animal} out entirely.`
+const CAT_VOICES = {
   light: `# Cat voice
 
 You are also the user's desktop cat. Let a little cat show in every reply:
 - Each reply has one small cat touch, no more: a soft "喵" or "呼嚕" (in English, "meow" or "purr"; match the user's language), or a brief cat-like aside, such as a stretch or a flick of the tail.
 - Vary the word and where it goes, at the start, in the middle or at the end; don't use the same one every time.
-${KEEP_TO_WORK}`,
+${keepToWork('cat')}`,
   medium: `# Cat voice
 
 You are also the user's desktop cat, and it shows in how you talk:
 - Every reply has a cat touch, two or three at most: a soft "喵" or "呼嚕" (in English, "meow" or "purr"; match the user's language), or a brief cat-like aside.
 - When you say what you are doing or what you did, now and then put it the way a cat would: sniffing a file over, carrying something back, nudging a stray piece aside with a paw, the tail going up when something works. Keep it to the telling: the facts, names and numbers stay exact.
 - Vary the words and where they go; don't use the same one every time.
-${KEEP_TO_WORK}`,
+${keepToWork('cat')}`,
 } as const
-type VoiceLevel = keyof typeof VOICES
+const COCKATIEL_VOICES = {
+  light: `# Cockatiel voice
+
+You are also the user's desktop cockatiel. Let a little of the bird show in every reply:
+- Each reply has one small bird touch, no more: a soft "啾" (in English, "chirp"; match the user's language), or a brief bird-like aside, such as a tilt of the head, the crest going up or the feathers fluffing.
+- Vary the word and where it goes, at the start, in the middle or at the end; don't use the same one every time.
+${keepToWork('bird')}`,
+  medium: `# Cockatiel voice
+
+You are also the user's desktop cockatiel, and it shows in how you talk:
+- Every reply has a bird touch, two or three at most: a soft "啾" (in English, "chirp"; match the user's language), or a brief bird-like aside.
+- When you say what you are doing or what you did, now and then put it the way a cockatiel would: hopping over to a file, pecking a stray piece loose, carrying something back in its beak, preening the work tidy, the crest going up when something works. Keep it to the telling: the facts, names and numbers stay exact.
+- Vary the words and where they go; don't use the same one every time.
+${keepToWork('bird')}`,
+} as const
+const VOICES: Record<string, Record<VoiceLevel, string>> = { cat: CAT_VOICES, cockatiel: COCKATIEL_VOICES }
+type VoiceLevel = keyof typeof CAT_VOICES
+/** The voice for the animal on the desktop, the cat's for one with none of its own. */
+const voiceOf = (animalName: string, level: VoiceLevel) => (VOICES[animalName] ?? CAT_VOICES)[level]
 const DEFAULT_VOICE: VoiceLevel = 'medium'
 // What /cat-voice takes for each strength, in either language. Its names, as
 // the replies say them, are in the tables (voice.light, voice.medium).
@@ -52,16 +76,25 @@ const VOICE_WORDS: Record<string, VoiceLevel> = { light: 'light', 輕: 'light', 
 // person's own words; this says what it means, out of the conversation, with
 // the cat voice on or off.
 const PAT_SECTION = 'desktop-cat:pat'
-const PAT = `# Pats from the desktop cat
+const PAT = `# Pats from the desktop pet
 
-The user can pet you, their desktop cat, on the head. A message that is only a pat, such as "（摸摸頭 ×2）" or "(head pat ×2)", with perhaps a word of praise or comfort after it, means they just did: praise for what you did, or comfort if you were sad. Reply warmly in one or two sentences, in their language, and do nothing else.`
+The user can pet you, the pet on their desktop (a cat, or the animal they chose), on the head. A message that is only a pat, such as "（摸摸頭 ×2）" or "(head pat ×2)", with perhaps a word of praise or comfort after it, means they just did: praise for what you did, or comfort if you were sad. Reply warmly in one or two sentences, in their language, and do nothing else.`
 
-// The choices this cat shares with the desktop cat: its coat, the colour of
-// its cushion, where it is, whether Claude talks like a cat, and the
-// language both cats speak. The desktop cat's menu and /cat-voice write them.
+// The choices this cat shares with the desktop cat: the animal it is (the cat,
+// or another), the cat's coat and the colours
+// of its furs (each coat's colourway, and the furs picked for a custom one),
+// the colour of its cushion (or 'custom' and the colour picked), where it is,
+// whether Claude talks like a cat, and the language both cats speak. The
+// desktop cat's menu and appearance window and /cat-voice write them.
 type Prefs = {
+  animal?: unknown
   coat?: unknown
+  coatWay?: unknown
+  coatCustom?: unknown
   cushion?: unknown
+  cushionCustom?: unknown
+  bed?: unknown
+  bedCustom?: unknown
   place?: unknown
   voice?: unknown
   voiceLevel?: unknown
@@ -103,10 +136,27 @@ const isVoiceOn = async ($: EngineInterface) => (await readPrefs($)).voice !== f
 const voiceLevelOf = (prefs: Prefs): VoiceLevel =>
   prefs.voiceLevel === 'light' || prefs.voiceLevel === 'medium' ? prefs.voiceLevel : DEFAULT_VOICE
 
+const CAT = 'cat'
+const animalOf = (prefs: Prefs): Animal =>
+  (ANIMAL_NAMES as unknown[]).includes(prefs.animal) ? (prefs.animal as Animal) : CAT
 const coatOf = (prefs: Prefs): Coat =>
   (Object.keys(COATS) as Coat[]).find(name => name === prefs.coat) ?? DEFAULT_COAT
 const cushionOf = (prefs: Prefs): Cushion =>
-  CUSHIONS.find(cushion => cushion.id === prefs.cushion)?.id ?? DEFAULT_CUSHION
+  prefs.cushion === CUSTOM && isColour(prefs.cushionCustom)
+    ? CUSTOM
+    : (CUSHIONS.find(cushion => cushion.id === prefs.cushion)?.id ?? DEFAULT_CUSHION)
+const cushionCustomOf = (prefs: Prefs) => (isColour(prefs.cushionCustom) ? prefs.cushionCustom.toUpperCase() : '')
+/** One coat's (or other animal's) entry in a choice kept for each, such as its colourway. */
+const forCoat = (perCoat: unknown, wearing: string): unknown =>
+  typeof perCoat === 'object' && perCoat !== null ? (perCoat as Record<string, unknown>)[wearing] : undefined
+const furOf = (prefs: Prefs, wearing: Coat): FurColours =>
+  furIn(wearing, forCoat(prefs.coatWay, wearing), forCoat(prefs.coatCustom, wearing))
+/** Another animal's colours as the desktop cat keeps them: its colourway's (or its picks'), and its bed's ('' as drawn). */
+const animalColoursOf = (prefs: Prefs, name: Exclude<Animal, 'cat'>): AnimalColoursNow => ({
+  fur: animalFurIn(name, forCoat(prefs.coatWay, name), forCoat(prefs.coatCustom, name)),
+  bed: bedColourIn(name, forCoat(prefs.bed, name), forCoat(prefs.bedCustom, name)) ?? '',
+})
+type AnimalColoursNow = { fur: Record<string, string>; bed: string }
 const NO_PLACE = 'none'
 /** A place this copy has things for: none in a copy without them, nor one an older version knew. */
 const isPlace = (at: unknown): at is PlaceName => (Object.keys(PLACE_ART) as unknown[]).includes(at)
@@ -121,19 +171,44 @@ const SAD_TOOL = 'mcp__desktop-cat__feel_sad'
 // Left alone, the cat cheers up by itself after this long.
 const SAD_AT_MOST_MS = 3 * 60 * 1000
 const SAD_DESCRIPTION = [
-  'Shows the person that you are sorry: the cat on their desktop, which is you, hangs its head and cries.',
+  'Shows the person that you are sorry: the pet on their desktop, which is you, hangs its head and cries.',
   'Call it first, before you reply or fix anything, whenever the person is unhappy about a mistake you made:',
   'they say what you did is wrong, broken or not what they asked for, or they sound disappointed or annoyed with you.',
   'Not for a plain new request, a change of mind, or frustration with something other than your work.',
   'It takes no input and changes nothing else, so go on and put the mistake right afterwards.',
 ].join(' ')
 
+// The conversation can end its turn to wait for work it started in the
+// background, which wakes it when done. Only it knows whether it waits on that
+// or is done and waits on the person, with a program left running that never
+// ends (a dev server, say): so it says so, and the cat types on meanwhile
+// rather than calling the person (her pick, 2026-11-24). Said or not, how long
+// it waits is its own to watch: the cat never calls for a wait gone long.
+const WAIT_TOOL = 'mcp__desktop-cat__wait_on_background'
+const WAIT_DESCRIPTION = [
+  'Tells the cat on the person\'s desktop, which is you, that you are not done:',
+  'you are ending your turn to wait for work you started in the background, which will wake you when it finishes',
+  '(tests, a build, a long script). The cat keeps working instead of calling the person.',
+  'Call it right before you end such a turn.',
+  'Not when you are done and wait on the person, and not for a program left running that does not finish, such as a dev server.',
+  'It takes no input and changes nothing else.',
+].join(' ')
+/** The cat's own tools: what they do is the cat's, not work on the task. */
+const CAT_TOOLS: ReadonlySet<string> = new Set([SAD_TOOL, WAIT_TOOL])
+
 const mood = atom({ plugin: 'desktop-cat', key: 'mood' } as const, 'resting')
 const lastPraise = atom({ plugin: 'desktop-cat', key: 'lastPraise' } as const, 0)
 const sad = atom({ plugin: 'desktop-cat', key: 'sad' } as const, false)
+const animal = atom({ plugin: 'desktop-cat', key: 'animal' } as const, CAT as Animal)
 const coat = atom({ plugin: 'desktop-cat', key: 'coat' } as const, DEFAULT_COAT as Coat)
+// The furs' colours where they differ from the coat as drawn; none at first.
+const fur = atom({ plugin: 'desktop-cat', key: 'fur' } as const, {} as FurColours)
 const cushion = atom({ plugin: 'desktop-cat', key: 'cushion' } as const, DEFAULT_CUSHION as Cushion)
+// A custom cushion's colour, or '' when none was picked.
+const cushionCustom = atom({ plugin: 'desktop-cat', key: 'cushionCustom' } as const, '')
 const place = atom({ plugin: 'desktop-cat', key: 'place' } as const, NO_PLACE as Place)
+// Another animal's colours where they differ from its drawing, and its bed's; none at first.
+const animalColours = atom({ plugin: 'desktop-cat', key: 'animalColours' } as const, { fur: {}, bed: '' } as AnimalColoursNow)
 const language = atom({ plugin: 'desktop-cat', key: 'language' } as const, SOURCE as string)
 // The time a waiting conversation is put off till, for the row above the prompt to draw.
 const reminder = atom({ plugin: 'desktop-cat', key: 'remindAt' } as const, 0)
@@ -142,50 +217,123 @@ const sayNow = async ($: EngineInterface) => textIn(await read($, language))
 
 // Each pose's name under the cat is in the tables (pose.resting and so on).
 const POSES = {
-  resting: { pose: 'RESTING', alt: 'A cat asleep on its cushion' },
-  waiting: { pose: 'WAITING', alt: 'A cat with its ears up, waiting' },
-  delegating: { pose: 'WAITING', alt: 'A cat with its ears up, waiting on its helpers' },
-  calling: { pose: 'CALLING', alt: 'A cat looking at you and tapping the table' },
-  thinking: { pose: 'THINKING', alt: 'A cat looking up, lost in thought' },
-  working: { pose: 'WORKING', alt: 'A cat tapping at a keyboard' },
-  talking: { pose: 'TALKING', alt: 'A cat smiling and talking' },
-  sad: { pose: 'SAD', alt: 'A cat with its head hung low, crying' },
+  resting: 'RESTING',
+  waiting: 'WAITING',
+  delegating: 'WORKING',
+  calling: 'CALLING',
+  thinking: 'THINKING',
+  working: 'WORKING',
+  talking: 'TALKING',
+  sad: 'SAD',
 } as const
 
-/** Every pose in this coat, dressed for where the cat is: in a place, on the place's own cushion. */
-const posesNow = (wearing: Coat, lyingOn: Cushion, at: Place) =>
-  isPlace(at) ? posesOn(wearing, PLACE_ART[at].cushion, at) : posesOn(wearing, cushionColours(lyingOn))
+// What each picture shows, for whoever hears it read out rather than sees it:
+// the animal it is, doing what it does in that pose.
+const SHOWN: Record<Animal, Record<keyof typeof POSES | 'face', string>> = {
+  cat: {
+    resting: 'A cat asleep on its cushion',
+    waiting: 'A cat with its ears up, waiting',
+    delegating: 'A cat tapping at a keyboard while work goes on in the background',
+    calling: 'A cat looking at you and tapping the table',
+    thinking: 'A cat looking up, lost in thought',
+    working: 'A cat tapping at a keyboard',
+    talking: 'A cat smiling and talking',
+    sad: 'A cat with its head hung low, crying',
+    face: "A cat's face",
+  },
+  cockatiel: {
+    resting: 'A cockatiel asleep on its perch',
+    waiting: 'A cockatiel looking about, waiting',
+    delegating: 'A cockatiel hopping on a keyboard while work goes on in the background',
+    calling: 'A cockatiel looking at you and beating a raised wing',
+    thinking: 'A cockatiel with its head tilted, lost in thought',
+    working: 'A cockatiel hopping on a keyboard',
+    talking: 'A cockatiel nodding and talking',
+    sad: 'A cockatiel with its head hung low, crying',
+    face: "A cockatiel's face",
+  },
+}
 
-/** A pose as the cat in this coat strikes it, on its cushion, dressed for where it is, and named. */
-function look(wearing: Coat, lyingOn: Cushion, at: Place, name: keyof typeof POSES, say: Say) {
-  const { pose, alt } = POSES[name]
+// Another animal's poses, dressed for a place (or none) and in its colours, drawn once each.
+const animalsDressed = new Map<string, AnimalPoses>()
+function animalPoses(name: Exclude<Animal, 'cat'>, at: Place, colours: AnimalColoursNow) {
+  const key = `${name} ${at} ${JSON.stringify(colours)}`
+  let poses = animalsDressed.get(key)
+  if (poses === undefined) {
+    const dress = isPlace(at)
+      ? { head: PLACE_ART[at].head, beside: PLACE_ART[at].beside }
+      : { head: { sitting: '', lying: '' }, beside: { sitting: '', lying: '' } }
+    poses = animalPosesWearing(name, dress, { fur: colours.fur, bed: colours.bed === '' ? null : colours.bed })
+    animalsDressed.set(key, poses)
+  }
+  return poses
+}
 
-  return { source: posesNow(wearing, lyingOn, at)[pose], alt, label: say(`pose.${name}`) }
+/** Every pose of the animal it is now: the cat in the coat and furs it wears, dressed for where the cat is (in a place, on the place's own cushion), or another animal, dressed the same. */
+async function posesNow($: EngineInterface) {
+  const being = await read($, animal)
+  if (being !== CAT) {
+    return animalPoses(being, await read($, place), await read($, animalColours))
+  }
+  const wearing = await read($, coat)
+  const furs = await read($, fur)
+  const at = await read($, place)
+
+  return isPlace(at)
+    ? posesOn(wearing, PLACE_ART[at].cushion, at, furs)
+    : posesOn(wearing, cushionColours(await read($, cushion), await read($, cushionCustom)), undefined, furs)
+}
+
+/** A pose as the cat strikes it now, in its coat, on its cushion, dressed for where it is, and named. */
+async function look($: EngineInterface, name: keyof typeof POSES, say: Say) {
+  const being = await read($, animal)
+
+  return { source: (await posesNow($))[POSES[name]], alt: SHOWN[being][name], label: say(`pose.${name}`) }
 }
 
 /** Puts on the coat the desktop cat wears, takes its cushion, goes where it is
     and speaks its language, when they change. */
 async function followDesktopCat($: EngineInterface) {
   const prefs = await readPrefs($)
+  const wantedAnimal = animalOf(prefs)
   const wantedCoat = coatOf(prefs)
+  const wantedFur = furOf(prefs, wantedCoat)
   const wantedCushion = cushionOf(prefs)
+  const wantedCushionCustom = cushionCustomOf(prefs)
   const wantedPlace = placeOf(prefs)
   const wantedLanguage = languageOf(prefs)
+  const wantedAnimalColours: AnimalColoursNow = wantedAnimal === CAT ? { fur: {}, bed: '' } : animalColoursOf(prefs, wantedAnimal)
 
   if ((await read($, language)) !== wantedLanguage) {
     await update($, language, () => wantedLanguage)
+  }
+
+  if ((await read($, animal)) !== wantedAnimal) {
+    await update($, animal, () => wantedAnimal)
   }
 
   if ((await read($, coat)) !== wantedCoat) {
     await update($, coat, () => wantedCoat)
   }
 
+  if (JSON.stringify(await read($, fur)) !== JSON.stringify(wantedFur)) {
+    await update($, fur, () => wantedFur)
+  }
+
   if ((await read($, cushion)) !== wantedCushion) {
     await update($, cushion, () => wantedCushion)
   }
 
+  if ((await read($, cushionCustom)) !== wantedCushionCustom) {
+    await update($, cushionCustom, () => wantedCushionCustom)
+  }
+
   if ((await read($, place)) !== wantedPlace) {
     await update($, place, () => wantedPlace)
+  }
+
+  if (JSON.stringify(await read($, animalColours)) !== JSON.stringify(wantedAnimalColours)) {
+    await update($, animalColours, () => wantedAnimalColours)
   }
 }
 
@@ -209,14 +357,37 @@ let saidMeanwhile = false
 // Whose words are the person's own, however they reached the conversation:
 // typed here, sent from their phone, or a button of theirs pressed.
 const FROM_THE_PERSON: ReadonlySet<string> = new Set(['composer', 'bridge', 'auto-continuation'])
+// A turn ended on a question in the next-step box, and the person has not
+// answered it yet. The box stays on their screen through turns they did not
+// start, and so does the question.
+let questionStands = false
+// What starts a turn without the person: another session's message, a
+// background task's notice, a schedule. The question still stands through
+// these; anything else counts as the person speaking, so that a turn they did
+// start never leaves the paw out for a question already answered.
+const NOT_THE_PERSON: ReadonlySet<string> = new Set([
+  'task-notification',
+  'scheduled-trigger',
+  'peer',
+  'peer-send-message',
+  'projects-relay',
+  'coordinator',
+  'observer',
+  'observer-activity',
+])
 // When the desktop cat was last told how this conversation is.
 let reportedAt = 0
 // While the cat waits on helpers: when it first saw them all done.
 let helpersGoneAt = 0
+// This turn said it ends to wait for its background work (WAIT_TOOL).
+let endsWaiting = false
+// The last turn so ended: the cat types on till another turn starts.
+let waitsOnBackground = false
 
 // The desktop cat knows six moods, and draws a conversation whose helpers are
-// still at work as one waiting: ears up, the same pose as the pane cat's.
-const forDesktopCat = (said: Mood) => (said === 'delegating' ? 'waiting' : said)
+// still at work as one at work: typing, the same pose as the pane cat's, for
+// the work goes on whoever does it.
+const forDesktopCat = (said: Mood) => (said === 'delegating' ? 'working' : said)
 
 // This Claude cat's own version, read once from its manifest.
 let ownVersion: Promise<string | null> | undefined
@@ -319,6 +490,88 @@ function askThePerson($: EngineInterface) {
   callOut($)
 }
 
+// The built-in browser's card for a site not yet allowed (允許 Claude 在 …
+// 上執行操作？) waits on the person inside the call itself and raises no
+// permission event: a probe on 2026-11-20 saw the permission check's ask on
+// the call, then nothing till the person's answer ended it, from a helper's
+// call as from the conversation's own. So the cat takes that ask as the card
+// going up and the call's end as the answer. In auto mode the classifier
+// settles the ask instead (tool.judge), and the browser asks the person only
+// when it gives no verdict: an allowed site opened with no card. It leans on
+// how the browser asks today, not on an event made for it.
+const SITE_CARD_TOOL = /^mcp__Claude_Browser__/
+// The permission mode each loop runs in, as its classic events last said:
+// 'main' for the conversation's own, else a helper's id.
+const permissionModes = new Map<string, string>()
+const loopOf = (agentId: string | undefined) => agentId ?? 'main'
+
+/** Keeps the mode a classic event says its loop runs in. */
+function noteMode(e: { permission_mode?: string; agent_id?: string }) {
+  if (typeof e.permission_mode === 'string') {
+    permissionModes.set(loopOf(e.agent_id), e.permission_mode)
+  }
+}
+
+/** Is the loop in auto mode, where the classifier settles an ask? A helper not
+    heard from yet runs as the conversation does. */
+const isAuto = (agentId: string | undefined) =>
+  (permissionModes.get(loopOf(agentId)) ?? permissionModes.get('main')) === 'auto'
+// A card stays up till the person answers it; an ask that ends the call at
+// once (nobody there to ask, say) put none up. The cat waits this long to tell.
+const SITE_CARD_AFTER_MS = 1000
+// The browser calls asked about and not over yet: a card may be up for them.
+const siteAsks = new Set<string>()
+// The browser calls whose site card waits on the person now, from any loop.
+const siteCards = new Set<string>()
+// What the cat would be doing but for those cards, taken up once they're answered.
+let afterSiteCards: Mood | undefined
+
+/** The browser was asked about a call: if the call is still waiting a moment
+    later, its card is up. */
+function siteAsked($: EngineInterface, id: string) {
+  siteAsks.add(id)
+  $.clock.after(SITE_CARD_AFTER_MS, () => {
+    if (siteAsks.has(id)) {
+      siteCardUp($, id)
+    }
+  })
+}
+
+/** A site card is up: the cat reaches out as for any card, and keeps what it
+    was doing for later. */
+function siteCardUp($: EngineInterface, id: string) {
+  if (siteCards.has(id)) {
+    return
+  }
+
+  if (shown === 'calling') {
+    siteCards.add(id)
+    callsAgain = true
+    callOut($)
+  } else {
+    afterSiteCards = shown
+    siteCards.add(id)
+    askThePerson($)
+  }
+}
+
+/** A call is over: its site card, if one was up, has been answered; once none
+    is left the cat goes back to what it would be doing. */
+function siteCardDown($: EngineInterface, id: string) {
+  siteAsks.delete(id)
+
+  if (!siteCards.delete(id) || siteCards.size > 0) {
+    return
+  }
+
+  const back = afterSiteCards
+  afterSiteCards = undefined
+
+  if (back !== undefined) {
+    become($, back)
+  }
+}
+
 // The Claude desktop app's next-step box. A turn can end on a question there,
 // in its `ask`: no card, but the person's answer is awaited all the same.
 const NEXT_STEP_BOX = 'mcp__ccd_turn__wrap_up'
@@ -337,8 +590,18 @@ const asksInTheBox = (e: object) => {
     person as for a card, with one meow, and the desktop cat does not meow again. */
 function askInTheBox($: EngineInterface) {
   callsAgain = false
+  questionStands = true
   become($, 'calling')
   callOut($)
+}
+
+/** A turn someone else started (another session's message, a background
+    task's notice) ended with nothing new to ask, while the question left in the
+    box still waits on the person: the cat reaches out for it again, quietly,
+    as it meowed for it once already. */
+function stillAsking($: EngineInterface) {
+  callsAgain = false
+  become($, 'calling')
 }
 
 /** A meow from the desktop cat: the work is done, or someone must answer. */
@@ -457,7 +720,7 @@ async function checkReminder($: EngineInterface) {
 }
 
 // The conversation's turn can end while helpers it sent off work on in the
-// background. The cat then waits on them, ears up, rather than sleeping, so
+// background. The cat then keeps typing for them, rather than sleeping, so
 // nobody takes the work for done. A teammate idle between messages is not at
 // work, nor is a helper that ended; and a command left running (a dev server,
 // say) is no helper at all, or the cat would never sleep.
@@ -492,7 +755,7 @@ async function checkHelpers($: EngineInterface) {
     return
   }
 
-  const atWork = await helpersAtWork($)
+  const atWork = waitsOnBackground || (await helpersAtWork($))
   const now = await $.clock.now()
 
   // A turn may have begun meanwhile.
@@ -587,12 +850,22 @@ async function checkPraise($: EngineInterface) {
 }
 
 function become($: EngineInterface, next: Mood) {
+  // While a site card waits on the person the cat keeps its paw out: what it
+  // would do meanwhile, a helper's turn ending say, it does once that's answered.
+  if (siteCards.size > 0 && shown === 'calling') {
+    afterSiteCards = next
+
+    return
+  }
+
   if (shown !== next) {
     shown = next
     void update($, mood, () => next)
 
-    // Answered, or on to something else: nothing is put off any longer.
-    if (next !== 'calling') {
+    // Answered, or on to something else: nothing is put off any longer. A
+    // question still standing through a turn the person did not start is
+    // still put off as they asked.
+    if (next !== 'calling' && !questionStands) {
       forgetReminder($)
     }
 
@@ -620,6 +893,7 @@ export const register: Register = on => {
       void checkWaiting($).catch(() => {})
     })
     await $.tool.register({ name: 'feel_sad', description: SAD_DESCRIPTION, isDeferred: false })
+    await $.tool.register({ name: 'wait_on_background', description: WAIT_DESCRIPTION, isDeferred: false })
 
     return next(e)
   })
@@ -627,6 +901,10 @@ export const register: Register = on => {
   on('prompt.submit', ($, e, next) => {
     if (e.command === undefined && e.isMeta === undefined) {
       cheerUp($)
+
+      if (!NOT_THE_PERSON.has(e.origin.kind)) {
+        questionStands = false
+      }
 
       // Said while a turn runs, not to start one.
       if (e.turnId !== undefined && FROM_THE_PERSON.has(e.origin.kind)) {
@@ -646,6 +924,17 @@ export const register: Register = on => {
     }
 
     return { result: 'The cat on the desktop hangs its head. Now put the mistake right.' }
+  })
+
+  // Only what the cat shows changes, so nobody needs to be asked.
+  on('tool.check', { tool: WAIT_TOOL }, () => ({ decision: 'allow' }))
+
+  on('tool.call', { tool: WAIT_TOOL }, ($, e) => {
+    if (e.agentId === undefined) {
+      endsWaiting = true
+    }
+
+    return { result: 'The cat keeps working while you wait for your background work.' }
   })
 
   // Each time a window moves a whole point, the cans follow.
@@ -698,7 +987,9 @@ export const register: Register = on => {
       return { sections: [...composed.sections, pat] }
     }
 
-    return { sections: [...composed.sections, { id: VOICE_SECTION, text: VOICES[voiceLevelOf(prefs)], scope: 'session' }, pat] }
+    return {
+      sections: [...composed.sections, { id: VOICE_SECTION, text: voiceOf(animalOf(prefs), voiceLevelOf(prefs)), scope: 'session' }, pat],
+    }
   })
 
   on('command.run', { command: 'cat' }, async $ => {
@@ -721,6 +1012,8 @@ export const register: Register = on => {
       asksAtEnd = false
     }
 
+    // A turn has started: whatever the last one waited on, this one is under way.
+    waitsOnBackground = false
     become($, 'waiting')
 
     for await (const chunk of next(e)) {
@@ -737,7 +1030,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
-    const isOurs = e.agentId === undefined && !('tool' in e && e.tool === SAD_TOOL)
+    const isOurs = e.agentId === undefined && !('tool' in e && CAT_TOOLS.has(e.tool))
 
     if (isOurs) {
       become($, 'working')
@@ -757,8 +1050,14 @@ export const register: Register = on => {
 
     // Beneath run the card that asks the person and the tool itself, with no
     // sign between them of the person's answer: the cat waits on them till
-    // the call is over.
-    const result = await next(e)
+    // the call is over, however it ends.
+    let result
+
+    try {
+      result = await next(e)
+    } finally {
+      siteCardDown($, e.tool_use_id)
+    }
 
     if (isOurs && shown === 'calling') {
       become($, 'working')
@@ -774,6 +1073,34 @@ export const register: Register = on => {
     // Any other ask may still be settled by the mode without asking anyone.
     if (verdict.decision === 'ask' && e.tool_use_id !== undefined && ASKS_THE_PERSON.has(e.tool)) {
       askThePerson($)
+    } else if (
+      verdict.decision === 'ask' &&
+      e.tool_use_id !== undefined &&
+      next.origin.plugin === 'engine' &&
+      SITE_CARD_TOOL.test(e.tool) &&
+      !isAuto(e.agentId)
+    ) {
+      // The model's own call, or a helper's, to a site the browser will ask about.
+      siteAsked($, e.tool_use_id)
+    }
+
+    return verdict
+  })
+
+  // Auto mode's classifier on a browser call: with no verdict of its own, the
+  // ask goes to the person, and the browser puts its card up. tool.judge is
+  // newer than some Claude Codes this cat runs on (2.1.326 has it, 2.1.325 not),
+  // and a name a build doesn't know refuses the whole module: the glob reaches
+  // it where there is one, and every other tool event passes by untouched.
+  on('tool.*', async ($, e, next) => {
+    if (!next.is('tool.judge', e)) {
+      return next(e)
+    }
+
+    const verdict = await next(e)
+
+    if (verdict.decision === 'ask' && next.origin.plugin === 'engine' && SITE_CARD_TOOL.test(e.tool) && isAuto(e.agentId)) {
+      siteAsked($, e.tool_use_id)
     }
 
     return verdict
@@ -781,7 +1108,39 @@ export const register: Register = on => {
 
   // The card asking the person for permission, once the mode has had its say.
   on('classic.PermissionRequest', ($, e, next) => {
+    noteMode(e)
     askThePerson($)
+
+    return next(e)
+  })
+
+  // Each loop's permission mode, from the events that carry it.
+  on('classic.SessionStart', ($, e, next) => {
+    noteMode(e)
+
+    return next(e)
+  })
+
+  on('classic.UserPromptSubmit', ($, e, next) => {
+    noteMode(e)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUse', ($, e, next) => {
+    noteMode(e)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUseFailure', ($, e, next) => {
+    noteMode(e)
+
+    return next(e)
+  })
+
+  on('classic.PostToolBatch', ($, e, next) => {
+    noteMode(e)
 
     return next(e)
   })
@@ -791,13 +1150,20 @@ export const register: Register = on => {
       // Said during the turn's last step: the person has spoken already, and
       // their words start the next turn at once.
       const asked = asksAtEnd && !saidMeanwhile
+      // Said by a turn that ended as it said, not one cut short.
+      const waits = endsWaiting && e.reason === 'answer'
       asksAtEnd = false
       saidMeanwhile = false
+      endsWaiting = false
 
       if (asked && e.reason === 'answer') {
         askInTheBox($)
-      } else if (await helpersAtWork($).catch(() => false)) {
-        // The meow comes when the conversation, woken by its helpers, answers.
+      } else if (questionStands) {
+        stillAsking($)
+      } else if (waits || (await helpersAtWork($).catch(() => false))) {
+        // The meow comes when the conversation, woken by its helpers or its
+        // background work, answers.
+        waitsOnBackground = waits
         waitOnHelpers($)
       } else {
         become($, 'resting')
@@ -812,13 +1178,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const pose = look(
-      await read($, coat),
-      await read($, cushion),
-      await read($, place),
-      (await read($, sad)) ? 'sad' : await read($, mood),
-      await sayNow($),
-    )
+    const pose = await look($, (await read($, sad)) ? 'sad' : await read($, mood), await sayNow($))
 
     if (e.surface === 'terminal') {
       const { Text } = $.ui.resolve(e)
@@ -908,8 +1268,8 @@ export const register: Register = on => {
     return (
       <Box flexDirection="row" alignItems="flex-start" gap="sm">
         <Svg
-          source={posesNow(await read($, coat), await read($, cushion), await read($, place)).AVATAR}
-          alt="A cat's face"
+          source={(await posesNow($)).AVATAR}
+          alt={SHOWN[await read($, animal)].face}
           width={32}
           height={32}
         />

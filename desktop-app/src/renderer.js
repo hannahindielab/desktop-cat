@@ -26,6 +26,31 @@ if (query.has('cushion')) {
   lieOn({ colour: query.get('cushion'), seam: query.get('cushionSeam') })
 }
 
+// Every colour variable a coat's furs may set, to clear those a new coat leaves unset;
+// and those set last, for another animal's (--animal-<role>), which differ by animal.
+const FUR_VARIABLES = ['white', 'orange', 'dark'].flatMap(fur => [`--fur-${fur}`, `--fur-${fur}-line`])
+let paintedLast = []
+
+/** Colours the coat's furs and their lines (or another animal's roles); any left unset shows as drawn. */
+function paintFur(variables) {
+  const names = [...new Set([...FUR_VARIABLES, ...paintedLast, ...Object.keys(variables ?? {})])]
+  for (const name of names) {
+    if (typeof variables?.[name] === 'string') {
+      stage.style.setProperty(name, variables[name])
+    } else {
+      stage.style.removeProperty(name)
+    }
+  }
+  paintedLast = Object.keys(variables ?? {})
+}
+
+// The furs chosen, which the page starts with.
+try {
+  paintFur(JSON.parse(query.get('fur') ?? '{}'))
+} catch {
+  // Not readable: the coat as drawn until the main program sends its colours.
+}
+
 // Where each kind of pose keeps its parts, and the spot it sits on, in the
 // drawing's own coordinates; its viewBox says which of them shows.
 const SITTING = {
@@ -42,6 +67,9 @@ const LYING = {
 }
 
 const isLying = pose => pose === 'resting' || pose.startsWith('rest-')
+// Which window a drawing is in, sitting or lying: as its pose, unless it says
+// otherwise (an animal that sleeps standing up stays in the sitting one).
+const frameOf = (root, pose) => root.dataset.frame ?? (isLying(pose) ? 'lying' : 'sitting')
 
 // Under the pointer this long, the cans show how much is left.
 const HINT_AFTER_MS = 300
@@ -125,17 +153,24 @@ function draw(pose) {
   // Its moves play from their start, the way the pose begins, however long the page has been open.
   root.setCurrentTime(0)
   const view = root.viewBox.baseVal
+  const frame = frameOf(root, pose)
   PropEffects.show({
     effects: window.PLACE_ART[place]?.effects ?? null,
-    lying: isLying(pose),
+    lying: frame === 'lying',
     view: { x: view.x, y: view.y, width: view.width, height: view.height },
   })
-  const { seat } = isLying(pose) ? LYING : SITTING
+  const { seat } = frame === 'lying' ? LYING : SITTING
   stage.style.transformOrigin = `${((seat.x - view.x) / view.width) * 100}% ${((seat.y - view.y) / view.height) * 100}%`
+  const foodWas = foodNow()
   dataset.pose = pose
+  dataset.frame = frame
   dataset.coat = coat
   dataset.place = place
-  document.body.classList.toggle('lying', isLying(pose))
+  // Another animal may eat something else: its food beside it.
+  if (foodNow() !== foodWas) {
+    fillCans()
+  }
+  document.body.classList.toggle('lying', frame === 'lying')
   Sound.setLoop('typing', pose === 'working')
   Sound.setLoop('purr', pose === 'pet-head' || pose === 'rest-head')
   Sound.setChatter(pose === 'talking')
@@ -145,6 +180,7 @@ function draw(pose) {
 function wear(wanted) {
   if (window.POSES[wanted] !== undefined && wanted !== coat) {
     coat = wanted
+    Sound.setVoice(coat)
     draw(document.body.dataset.pose)
   }
 }
@@ -191,7 +227,7 @@ const FIGURE = '\u{E000}'
 /** The hint's words: what is left of this meal and of the week, red when nearly gone. */
 function hintWords() {
   if (cans.meal === null && cans.week === null) {
-    return [document.createTextNode(t('cans.unknown'))]
+    return [document.createTextNode(t(foodNow() === 'millet' ? 'cans.milletUnknown' : 'cans.unknown'))]
   }
 
   // `of` is 'meal' or 'week', each with whole sentences of its own in the tables.
@@ -238,15 +274,23 @@ function fitHint() {
   }
 }
 
-/** Draws the stack the cans show now, in their colours, or nothing when switched off. */
+/** What the animal on the desk eats: millet for a cockatiel, cans for any other (src/cans.js). */
+function foodNow() {
+  return window.FOOD_OF[document.body.dataset.coat] ?? 'cans'
+}
+
+/** Draws the stack the cans (or the millet sprays) show now, in their colours, or nothing when switched off. */
 function fillCans() {
   canStand.hidden = !cansShown
+  const food = foodNow()
+  const stacks = food === 'millet' ? window.MILLET : window.CANS
   const key = `${cans.count} ${cans.level}`
 
-  if (canStack.dataset.stack !== key && window.CANS[key] !== undefined) {
-    const drawing = new DOMParser().parseFromString(window.CANS[key], 'image/svg+xml')
+  if ((canStack.dataset.stack !== key || canStack.dataset.food !== food) && stacks[key] !== undefined) {
+    const drawing = new DOMParser().parseFromString(stacks[key], 'image/svg+xml')
     canStack.replaceChildren(document.adoptNode(drawing.documentElement))
     canStack.dataset.stack = key
+    canStack.dataset.food = food
   }
 
   hint.replaceChildren(...hintWords())
@@ -296,8 +340,16 @@ function zoneAt(x, y) {
     return null
   }
 
-  const { zones } = isLying(document.body.dataset.pose) ? LYING : SITTING
-  const view = stage.firstElementChild.viewBox.baseVal
+  // An animal's pose says where its head is (data-head); the cat's are here.
+  const root = stage.firstElementChild
+  const own = (root.dataset.head ?? '').split(' ').map(Number)
+  const { zones } =
+    own.length === 4 && own.every(Number.isFinite)
+      ? { zones: { head: { left: own[0], top: own[1], right: own[2], bottom: own[3] } } }
+      : document.body.dataset.frame === 'lying'
+        ? LYING
+        : SITTING
+  const view = root.viewBox.baseVal
   const scale = view.width / stage.clientWidth
   const viewX = (x - stage.offsetLeft) * scale + view.x
   const viewY = (y - stage.offsetTop) * scale + view.y
@@ -574,7 +626,8 @@ window.addEventListener('contextmenu', event => {
 })
 
 window.desktopCat.onMood(show)
-// The cat's own sounds, and the sound of the place it is in.
+// The cat's own sounds (or the animal's on the desk), and the sound of the place it is in.
+Sound.setVoice(coat)
 window.desktopCat.onSound(sound => {
   Sound.configure(sound)
   Ambience.configure(sound)
@@ -586,6 +639,7 @@ window.desktopCat.onOpensChat(isOn => {
 })
 window.desktopCat.onCoat(wear)
 window.desktopCat.onCushion(lieOn)
+window.desktopCat.onFur(paintFur)
 window.desktopCat.onPlace(goTo)
 window.desktopCat.onEffects(isOn => PropEffects.show({ on: isOn }))
 window.desktopCat.onUsage(shown => {

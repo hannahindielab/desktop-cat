@@ -18,7 +18,8 @@ A cat that lives on your Windows desktop and follows what Claude Code is doing i
 - 抓住身體拖曳時，牠會像果凍一樣晃動，被抓起時小小喵一聲
 - 你對 Claude 不滿意時，牠會垂頭難過，摸摸頭可以安慰牠
 - 旁邊有一疊罐罐，看 Claude 的用量還剩多少：這週剩多少就有幾罐（全滿 5 罐，每用掉 20% 少一罐），最上面打開的那罐是這 5 小時，食物跟著變少，吃光就是空罐。到了重設時間會自己補滿。滑鼠移到罐罐上會顯示「這一餐剩 66%・這週剩 94%」（只有 Claude 訂閱方案才有用量）
-- 外觀設定視窗（右鍵選單 →「外觀設定」）：花色（三花、賓士、暹羅，Claude 裡的貓也會跟著換）、貓的大小、坐墊顏色（抹茶綠、奶茶米、霧粉、霧藍、薰衣草、夜空藍、莓果紅、水泥灰）、顯示罐罐、罐罐顏色、罐罐口味（鮪魚、鮭魚、雞肉、牛肉），上面有小貓的即時預覽
+- 外觀設定視窗（右鍵選單 →「外觀設定」）：動物（貓咪、玄鳳鸚鵡）、花色（三花、賓士、暹羅）、配色（現成的，或自己挑顏色），Claude 裡的貓都會跟著換；大小、坐墊顏色（抹茶綠、奶茶米、霧粉、霧藍、薰衣草、夜空藍、莓果紅、水泥灰，或自己挑）、顯示罐罐、罐罐顏色、罐罐口味（鮪魚、鮭魚、雞肉、牛肉），上面有小貓的即時預覽
+- 換成玄鳳鸚鵡時，牠有自己的叫聲：做事時在鍵盤上跳，叫你時舉起翅膀，旁邊的罐罐換成小米穗，一樣看得出用量還剩多少
 - 右鍵選單：顯示貓咪、外觀設定、音效與音量、Claude 貓語氣、永遠在最上層、開機自動啟動、自動檢查更新、語言、贊助貓貓吃罐罐
 - 語言：跟著 Windows 用中文或英文，也可以在右鍵選單的「語言」自己選，兩隻貓一起換
 
@@ -83,7 +84,8 @@ npm run package
 - Drag it by its body and it wobbles like jelly, with a little mew when you pick it up
 - When you're unhappy with Claude, it hangs its head; a head pat cheers it up
 - A stack of cans beside it shows how much Claude usage you have left: 5 cans when your weekly allowance is full, one fewer for every 20% used. The open can on top shows the usage left in your current 5-hour session; its food level drops as you use Claude, and it's empty when that session's allowance is used up. They refill by themselves when the limits reset. Hover over the cans to see "This meal: 66% left · This week: 94% left" (requires a Claude subscription)
-- The Personalize window (right-click → Personalize): coat (calico, tuxedo or Siamese; the cat in Claude changes too), size, cushion color (matcha green, milk tea, dusty pink, dusty blue, lavender, midnight blue, berry red, concrete gray), whether to show the cans, can color and flavor (tuna, salmon, chicken, beef), with a live preview of the cat
+- The Personalize window (right-click → Personalize): animal (cat or cockatiel), coat (calico, tuxedo or Siamese) and colors (ready-made, or pick your own), which the cat in Claude follows too; size, cushion color (matcha green, milk tea, dusty pink, dusty blue, lavender, midnight blue, berry red, concrete gray, or your own), whether to show the cans, can color and flavor (tuna, salmon, chicken, beef), with a live preview of the cat
+- As a cockatiel it has its own calls: it hops on the keyboard while working and raises a wing to call you, and millet takes the place of the cans to show how much usage you have left
 - Right-click menu: Show cat, Personalize, Sound, Cat-style replies, Always on top, Run at startup, Automatically check for updates, Language, Buy the cat a can
 - Language: English or Traditional Chinese, matching your Windows language by default. You can also choose a language under Language in the right-click menu; both cats switch together
 

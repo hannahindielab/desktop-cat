@@ -3,25 +3,27 @@ import type { CoatArt, Colours, FurLine, Part, Patches, Spot } from './coat-art'
 import { FISH } from './fish-art'
 import { PLACE_ART } from './place-art'
 import type { PlaceName } from './place-art'
+import { customCushion, furFromPage, inFur, isColour } from './colours'
+import type { FurColours } from './colours'
 
 // The bubbles, clouds and marks round the cat keep one ink and one paper,
 // whichever coat the cat wears.
-const INK = '#816C6A'
-const PAPER = '#F1F1F1'
-const FLOATING = '#A08C8A'
-const BUBBLE = `fill="${PAPER}" stroke="${INK}" stroke-width="10"`
+export const INK = '#816C6A'
+export const PAPER = '#F1F1F1'
+export const FLOATING = '#A08C8A'
+export const BUBBLE = `fill="${PAPER}" stroke="${INK}" stroke-width="10"`
 const HEAD_PIVOT = '830 800'
 const TAIL_PIVOT = '1440 1560'
 
-const spin = (values: number[], pivot: string, dur: number) =>
+export const spin = (values: number[], pivot: string, dur: number) =>
   `<animateTransform attributeName="transform" type="rotate" values="${values
     .map(angle => `${angle} ${pivot}`)
     .join(';')}" dur="${dur}s" repeatCount="indefinite"/>`
 
-const move = (values: string, dur: number, begin = 0) =>
+export const move = (values: string, dur: number, begin = 0) =>
   `<animateTransform attributeName="transform" type="translate" values="${values}" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
 
-const fade = (values: string, dur: number, begin = 0, keyTimes = '') =>
+export const fade = (values: string, dur: number, begin = 0, keyTimes = '') =>
   `<animate attributeName="opacity" values="${values}"${keyTimes && ` keyTimes="${keyTimes}"`} dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
 
 // The window onto the sitting cat. It leaves room below the paws for the paw
@@ -34,7 +36,7 @@ const frame = (content: string) =>
 
 const flick = (angles: number[], dur: number) => spin(angles, '2080 1180', dur)
 
-const floatingZs = (zs: [string, number][], drift: string, width: number) =>
+export const floatingZs = (zs: [string, number][], drift: string, width: number) =>
   zs
     .map(
       ([d, begin]) => `<g opacity="0">
@@ -45,7 +47,7 @@ const floatingZs = (zs: [string, number][], drift: string, width: number) =>
     )
     .join('')
 
-const HEART = 'M0 22C-34-14-22-44 0-26 22-44 34-14 0 22Z'
+export const HEART = 'M0 22C-34-14-22-44 0-26 22-44 34-14 0 22Z'
 // A paw print in a 100 square, toes up: a big soft main pad, round on top and
 // nearly flat below, and four plump toes hugging it, the middle two higher.
 export const PAW_PRINT = `<path d="M50 45C64 45 81 58 82 71C83 82 75 87.5 64 87.5C58 87.5 55 86.5 50 86.5C45 86.5 42 87.5 36 87.5C25 87.5 17 82 18 71C19 58 36 45 50 45Z"/>
@@ -73,7 +75,7 @@ export const WORKING_PAW = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 // From there it taps the table twice and waits, round after round, the paw
 // staying out, ready for the next taps. The reach plays once; the taps repeat.
 export const TAP_REACH = 96
-const TAP_REACH_SECONDS = 0.4
+export const TAP_REACH_SECONDS = 0.4
 export const TAP_HOLD = 0.6
 export const TAP_HEIGHT = 40
 export const TAP_SECONDS = 0.5
@@ -104,7 +106,7 @@ const tapping = (values: (lifted: number, pressed: boolean) => string, type: 'tr
 // the real paw taps, and lifted until the taps begin. Lifted, the paw sits in
 // the middle of the bubble (1450, 240); it presses down onto the bottom of
 // its own print, where it is placed from.
-const CALL_BUBBLE = `<path d="M1300 110h300a56 56 0 0 1 56 56v148a56 56 0 0 1-56 56h-196l-96 62 24-62h-32a56 56 0 0 1-56-56V166a56 56 0 0 1 56-56z" ${BUBBLE}/>
+export const CALL_BUBBLE = `<path d="M1300 110h300a56 56 0 0 1 56 56v148a56 56 0 0 1-56 56h-196l-96 62 24-62h-32a56 56 0 0 1-56-56V166a56 56 0 0 1 56-56z" ${BUBBLE}/>
   <g transform="translate(1450 326)">
     <g transform="translate(0 -14)">${tapping((_, pressed) => `0 ${pressed ? 0 : -14}`, 'translate', 'bubble-lift')}
       <g fill="${PAW_PINK}">${tapping((_, pressed) => (pressed ? '1.1 0.88' : '1 1'), 'scale', 'bubble-squash')}
@@ -113,8 +115,8 @@ const CALL_BUBBLE = `<path d="M1300 110h300a56 56 0 0 1 56 56v148a56 56 0 0 1-56
     </g>
   </g>`
 const SPARKLE = 'M0-1l.28.72.72.28-.72.28L0 1l-.28-.72L-1 0l.72-.28z'
-const GOLD = '#F2B134'
-const ROSE = '#E8788F'
+export const GOLD = '#F2B134'
+export const ROSE = '#E8788F'
 const SKY = '#6FB7C9'
 const NIGHT = '#3E3A5C'
 const RING = '#F7D9A0'
@@ -133,15 +135,15 @@ const PUFFS: [number, number, number][] = [
 const CLOUD_MIDDLE = '<ellipse cx="1640" cy="230" rx="170" ry="110"/>'
 const puffs = (grow: number) =>
   PUFFS.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r + grow}"/>`).join('')
-const CLOUD = `<g fill="${INK}">${puffs(10)}</g>
+export const CLOUD = `<g fill="${INK}">${puffs(10)}</g>
   <g fill="${PAPER}">${puffs(0)}${CLOUD_MIDDLE}</g>
   <clipPath id="thought-cloud">${puffs(0)}${CLOUD_MIDDLE}</clipPath>`
-const THOUGHT = { x: 1640, y: 228 }
+export const THOUGHT = { x: 1640, y: 228 }
 // Held smaller about its top and a little to the left, clear of the swaying tail.
-const CLOUD_HOLD = `translate(-40 0) translate(${THOUGHT.x} 35) scale(.8) translate(${-THOUGHT.x} -35)`
+export const CLOUD_HOLD = `translate(-40 0) translate(${THOUGHT.x} 35) scale(.8) translate(${-THOUGHT.x} -35)`
 
 // Two small puffs leading up from the head, bobbing and glowing out of step.
-const TRAIL = ([
+export const TRAIL = ([
   [1295, 365, 15, 0],
   [1365, 320, 22, 0.5],
 ] as [number, number, number, number][])
@@ -237,14 +239,14 @@ const SYMBOLS = larger(`
   ${pop(0.5, `<path d="M${THOUGHT.x - 76} ${THOUGHT.y + 56}q14-14 28 0t28 0" fill="none" stroke="${INK}" stroke-width="10" stroke-linecap="round"/>`)}`)
 
 // Four scenes take turns in the cloud, two seconds each.
-const SCENES = [UNIVERSE, QUESTIONS, SWIMMING, SYMBOLS]
+export const SCENES = [UNIVERSE, QUESTIONS, SWIMMING, SYMBOLS]
 const SCENE_SECONDS = 2
-const scene = (content: string, index: number) => `<g opacity="0">
+export const scene = (content: string, index: number) => `<g opacity="0">
     ${fade('0;1;1;0;0', SCENE_SECONDS * SCENES.length, index * SCENE_SECONDS, '0;.04;.21;.25;1')}
     ${content}
   </g>`
 
-const KEYS = [0, 1, 2, 3, 4, 5, 6]
+export const KEYS = [0, 1, 2, 3, 4, 5, 6]
   .flatMap(column =>
     [0, 1].map(
       row =>
@@ -262,10 +264,10 @@ const mouthBottom = (open: number) => 646 + 34 * open
 const mouthHalfWidth = (open: number) => 30 + 8 * open
 const mouthCentre = (open: number) => (MOUTH_TOP + mouthBottom(open)) / 2
 const mouthHalfHeight = (open: number) => (mouthBottom(open) - MOUTH_TOP) / 2
-const opening = (name: string, value: (open: number) => number) =>
+export const opening = (name: string, value: (open: number) => number) =>
   `<animate attributeName="${name}" values="${OPENINGS.map(value).join(';')}" dur=".9s" repeatCount="indefinite"/>`
 
-const hearts = (spots: number[][]) =>
+export const hearts = (spots: number[][]) =>
   spots
     .map(
       ([x = 0, y = 0, size = 1, begin = 0]) => `<g opacity="0">
@@ -276,14 +278,42 @@ const hearts = (spots: number[][]) =>
     )
     .join('')
 
-const TEAR = 'M0-34C14-10 24 4 24 18A24 24 0 0 1-24 18C-24 4-14-10 0-34Z'
+export const TEAR = 'M0-34C14-10 24 4 24 18A24 24 0 0 1-24 18C-24 4-14-10 0-34Z'
 
-const falling = (x: number, y: number, size: number, drop: number, begin: number) =>
+export const falling = (x: number, y: number, size: number, drop: number, begin: number) =>
   `<g opacity="0">
     ${move(`${x} ${y};${x} ${y + drop}`, 2.2, begin)}
     ${fade('0;1;1;0', 2.2, begin, '0;.15;.7;1')}
     <path d="${TEAR}" transform="scale(${size})" fill="#8CC4EC"/>
   </g>`
+
+// The keyboard the cat types on, the sparkle that comes and goes above it,
+// the talking bubble with its bobbing dots, and the little raincloud of a sad
+// moment with its drops: drawn round the cat in its own units, and taken by
+// the other animals too (animals.ts), moved onto them.
+export const KEYBOARD = '<rect x="396" y="1722" width="720" height="176" rx="34" fill="#8B8F97"/>'
+export const WORK_SPARK = `<path d="M1330 210l28 66 66 28-66 28-28 66-28-66-66-28 66-28z" fill="${GOLD}">
+      ${fade('0;1;0', 1.3)}
+    </path>`
+export const TALK_BUBBLE = `<path d="M1290 70h390a50 50 0 0 1 50 50v150a50 50 0 0 1-50 50h-300l-110 70 26-70a50 50 0 0 1-56-50V120a50 50 0 0 1 50-50z" ${BUBBLE}/>
+    ${[1370, 1485, 1600]
+      .map(
+        (cx, index) => `<circle cx="${cx}" cy="200" r="26" fill="${INK}">
+          ${move('0 0;0 -36;0 0', 0.9, index * 0.15)}
+        </circle>`,
+      )
+      .join('')}`
+export const RAINCLOUD = `<g>${move('0 0;0 10;0 0', 3.6)}
+      <g fill="#9AA0AA">
+        <circle cx="1250" cy="190" r="62"/>
+        <circle cx="1350" cy="150" r="86"/>
+        <circle cx="1450" cy="195" r="58"/>
+        <rect x="1250" y="190" width="200" height="62" rx="30"/>
+      </g>
+    </g>
+    ${falling(1270, 280, 0.5, 120, 0)}
+    ${falling(1350, 280, 0.5, 120, 0.7)}
+    ${falling(1430, 280, 0.5, 120, 1.4)}`
 
 // A fur line takes the shade that shows on the fur beneath it, in each coat;
 // a coat without patches is white beneath them all.
@@ -315,7 +345,7 @@ const pointsFade = (coat: CoatArt) => {
     const stops = Array.from({ length: FADE_STEPS + 1 }, (_, step) => {
       const along = step / FADE_STEPS
 
-      return `<stop offset="${Math.round(along * 1000) / 1000}" stop-color="${colour}" stop-opacity="${Math.round(depth * fadeAt(along) * 1000) / 1000}"/>`
+      return `<stop offset="${Math.round(along * 1000) / 1000}" style="stop-color:${colour}" stop-opacity="${Math.round(depth * fadeAt(along) * 1000) / 1000}"/>`
     })
 
     return `<radialGradient id="${fadeId(coat, fade)}">${stops.join('')}</radialGradient>`
@@ -330,11 +360,11 @@ const fur = (patches: Patches, lines: FurLine[], colours: Colours, coat: CoatArt
     .map(shade => {
       const d = patches[shade]
 
-      return d === undefined ? '' : `<path fill="${colours[shade]}" fill-rule="evenodd" d="${d}"/>`
+      return d === undefined ? '' : `<path style="fill:${colours[shade]}" fill-rule="evenodd" d="${d}"/>`
     })
     .join('') +
   lines
-    .map(line => `<path fill="${colours[LINE_ON[line.on[coat.name] ?? 'white']] ?? colours.line}" fill-rule="evenodd" d="${line.d}"/>`)
+    .map(line => `<path style="fill:${colours[LINE_ON[line.on[coat.name] ?? 'white']] ?? colours.line}" fill-rule="evenodd" d="${line.d}"/>`)
     .join('') +
   softSpots(coat, spots)
 
@@ -611,7 +641,7 @@ const posesFor = (coat: CoatArt, cushion: CushionColours, dress: Dress = BARE) =
   // A pointed coat's paws are darker toward their tips.
   const pawTapping = (cx: number, fill: string, begin: number) =>
     `<g>${move('0 0;0 -36;0 0', 0.44, begin)}
-      <ellipse cx="${cx}" cy="1704" rx="74" ry="50" fill="${fill}" stroke="${colours.line}" stroke-width="6"/>
+      <ellipse cx="${cx}" cy="1704" rx="74" ry="50" style="fill:${fill};stroke:${colours.line}" stroke-width="6"/>
       ${coat.points === undefined ? '' : `<ellipse cx="${cx}" cy="1728" rx="80" ry="58" fill="url(#${fadeId(coat, 'points')})"/>`}
     </g>`
 
@@ -619,13 +649,11 @@ const posesFor = (coat: CoatArt, cushion: CushionColours, dress: Dress = BARE) =
   const WORKING = sat(`
     ${swaying(2.2)}
     ${sittingUp(nodding(0, 14, 0.88), `${mouth}${openEyes(0, 10)}`)}
-    <rect x="396" y="1722" width="720" height="176" rx="34" fill="#8B8F97"/>
+    ${KEYBOARD}
     ${KEYS}
     ${pawTapping(555, coat.paws[0] ?? colours.white, 0)}
     ${pawTapping(760, coat.paws[1] ?? colours.white, 0.22)}
-    <path d="M1330 210l28 66 66 28-66 28-28 66-28-66-66-28 66-28z" fill="${GOLD}">
-      ${fade('0;1;0', 1.3)}
-    </path>`)
+    ${WORK_SPARK}`)
 
   // The opening's top follows the lip line.
   const [lipsLeft = 780, , lipsRight = 900] = SITTING.mouthBox
@@ -638,14 +666,7 @@ const posesFor = (coat: CoatArt, cushion: CushionColours, dress: Dress = BARE) =
   const TALKING = sat(`
     ${swaying(1.6)}
     ${sittingUp(nodding(0, 8, 0.9), `${openMouth}${mouth}${arcEyes(-26)}`)}
-    <path d="M1290 70h390a50 50 0 0 1 50 50v150a50 50 0 0 1-50 50h-300l-110 70 26-70a50 50 0 0 1-56-50V120a50 50 0 0 1 50-50z" ${BUBBLE}/>
-    ${[1370, 1485, 1600]
-      .map(
-        (cx, index) => `<circle cx="${cx}" cy="200" r="26" fill="${INK}">
-          ${move('0 0;0 -36;0 0', 0.9, index * 0.15)}
-        </circle>`,
-      )
-      .join('')}`)
+    ${TALK_BUBBLE}`)
 
   /** Leaning into a hand on its head, eyes shut. */
   const PET_HEAD = sat(`
@@ -713,17 +734,7 @@ const posesFor = (coat: CoatArt, cushion: CushionColours, dress: Dress = BARE) =
       nodding(34, 46, 3.2),
       `${frown}${sadEyes}${falling(690, 590, 0.9, 170, 0)}${falling(985, 605, 0.9, 170, 1.1)}`,
     )}
-    <g>${move('0 0;0 10;0 0', 3.6)}
-      <g fill="#9AA0AA">
-        <circle cx="1250" cy="190" r="62"/>
-        <circle cx="1350" cy="150" r="86"/>
-        <circle cx="1450" cy="195" r="58"/>
-        <rect x="1250" y="190" width="200" height="62" rx="30"/>
-      </g>
-    </g>
-    ${falling(1270, 280, 0.5, 120, 0)}
-    ${falling(1350, 280, 0.5, 120, 0.7)}
-    ${falling(1430, 280, 0.5, 120, 1.4)}`)
+    ${RAINCLOUD}`)
 
   /** The still face beside each reply. */
   const AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="428 20 820 820">
@@ -756,23 +767,36 @@ const dressed = new Map<string, Poses>()
 /** What the cat wears and has beside it in a place. */
 const dressFor = (place: PlaceName): Dress => ({ head: PLACE_ART[place].head, beside: PLACE_ART[place].beside })
 
-/** Every pose in a coat, asleep on a cushion of these colours, dressed for a place or none; drawn once each. */
-export function posesOn(coat: CoatName, cushion: CushionColours, place?: PlaceName): Poses {
-  const key = `${coat} ${cushion.colour} ${cushion.seam} ${place ?? ''}`
+/**
+ * Every pose in a coat in the furs picked (colours.ts; none picked, as
+ * drawn), asleep on a cushion of these colours, dressed for a place or none;
+ * drawn once each.
+ */
+export function posesOn(coat: CoatName, cushion: CushionColours, place?: PlaceName, fur: FurColours = {}): Poses {
+  const key = `${coat} ${cushion.colour} ${cushion.seam} ${place ?? ''} ${JSON.stringify(fur)}`
   let poses = dressed.get(key)
 
   if (poses === undefined) {
-    poses = posesFor(ART[coat], cushion, place === undefined ? BARE : dressFor(place))
+    poses = posesFor(inFur(ART[coat], fur), cushion, place === undefined ? BARE : dressFor(place))
     dressed.set(key, poses)
   }
 
   return poses
 }
 
-/** Every pose in a coat in a dress of any kind, such as marks a page fills in for each place itself. */
-export const posesWearing = (coat: CoatName, cushion: CushionColours, dress: Dress): Poses =>
-  posesFor(ART[coat], cushion, dress)
+/**
+ * Every pose in a coat in a dress of any kind, such as marks a page fills in
+ * for each place itself; with furFrom 'page', its furs and their lines are
+ * CSS variables the page sets (colours.ts furFromPage), as the desktop cat's.
+ */
+export const posesWearing = (coat: CoatName, cushion: CushionColours, dress: Dress, furFrom: 'drawn' | 'page' = 'drawn'): Poses =>
+  posesFor(furFrom === 'page' ? furFromPage(ART[coat]) : ART[coat], cushion, dress)
 
-/** The colours of a cushion by its name, or of the one it starts on for any other. */
-export const cushionColours = (name: unknown): CushionColours =>
-  CUSHIONS.find(cushion => cushion.id === name) ?? STARTING_CUSHION
+/**
+ * The colours of a cushion by its name; 'custom', the colour the person
+ * picked with seams to match; the one it starts on for any other.
+ */
+export const cushionColours = (name: unknown, custom?: unknown): CushionColours =>
+  name === 'custom' && isColour(custom)
+    ? customCushion(custom.toUpperCase())
+    : (CUSHIONS.find(cushion => cushion.id === name) ?? STARTING_CUSHION)

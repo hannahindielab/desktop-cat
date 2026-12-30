@@ -1,0 +1,196 @@
+{
+  "calico": {
+    "slots": [
+      "orange",
+      "white",
+      "dark"
+    ],
+    "drawn": {
+      "white": "#F5F3F3",
+      "orange": "#E58B3F",
+      "dark": "#3F3D3D",
+      "line": "#C7BCB5",
+      "tickDark": "#87542B",
+      "tickLight": "#7A6C67"
+    },
+    "ways": [
+      {
+        "id": "calico",
+        "fur": {}
+      },
+      {
+        "id": "dilute-calico",
+        "fur": {
+          "orange": "#E9C29A",
+          "dark": "#8C929C"
+        }
+      },
+      {
+        "id": "chocolate-calico",
+        "fur": {
+          "orange": "#D9A57A",
+          "white": "#F7F1E8",
+          "dark": "#6B5246"
+        }
+      }
+    ]
+  },
+  "tuxedo": {
+    "slots": [
+      "dark",
+      "white"
+    ],
+    "drawn": {
+      "white": "#FAFAFB",
+      "dark": "#4A4646",
+      "line": "#CFC6C0",
+      "tickLight": "#6A6464"
+    },
+    "ways": [
+      {
+        "id": "tuxedo",
+        "fur": {}
+      },
+      {
+        "id": "grey-and-white",
+        "fur": {
+          "dark": "#8A909A"
+        }
+      },
+      {
+        "id": "cream-and-white",
+        "fur": {
+          "dark": "#E7C9A0"
+        }
+      }
+    ]
+  },
+  "siamese": {
+    "slots": [
+      "white",
+      "dark"
+    ],
+    "drawn": {
+      "white": "#EEE9E2",
+      "dark": "#8B6C5B",
+      "line": "#DCCDBA",
+      "tickLight": "#A8907F"
+    },
+    "ways": [
+      {
+        "id": "seal-point",
+        "fur": {}
+      },
+      {
+        "id": "blue-point",
+        "fur": {
+          "white": "#ECEBEA",
+          "dark": "#8A93A3"
+        }
+      },
+      {
+        "id": "lilac-point",
+        "fur": {
+          "white": "#F0ECEA",
+          "dark": "#B6A6AE"
+        }
+      }
+    ]
+  },
+  "cockatiel": {
+    "animal": true,
+    "slots": [
+      "grey",
+      "yellow",
+      "cheek"
+    ],
+    "drawn": {
+      "grey": "#9B8F96",
+      "yellow": "#FBD386",
+      "cream": "#EFDCCF",
+      "perch": "#C7906B",
+      "cheek": "#F88155",
+      "leaf": "#9DA181",
+      "beak": "#BDA59D",
+      "grey-line": "#766D6D",
+      "perch-end": "#E0AC82",
+      "perch-line": "#A17357",
+      "feet-line": "#9E877D",
+      "ink": "#080807",
+      "eye": "#080807",
+      "leaf-line": "#8B8367",
+      "cream-line": "#A88C7A",
+      "yellow-line": "#9F7E5D"
+    },
+    "lines": {
+      "grey-line": "grey",
+      "yellow-line": "yellow",
+      "cream-line": "cream",
+      "feet-line": "beak"
+    },
+    "ways": [
+      {
+        "id": "normal-grey",
+        "fur": {}
+      },
+      {
+        "id": "lutino",
+        "fur": {
+          "grey": "#F3E6C4",
+          "cream": "#FBF5E8",
+          "beak": "#E9B8AE"
+        }
+      },
+      {
+        "id": "whiteface",
+        "fur": {
+          "grey": "#8E8C93",
+          "yellow": "#F4F2EE",
+          "cheek": "#F4F2EE",
+          "cream": "#F4F2EE"
+        }
+      },
+      {
+        "id": "cinnamon",
+        "fur": {
+          "grey": "#A68B76"
+        }
+      },
+      {
+        "id": "albino",
+        "fur": {
+          "grey": "#ECE4D7",
+          "yellow": "#F6F1E9",
+          "cheek": "#F6F1E9",
+          "cream": "#F9F6F1",
+          "beak": "#E9B8AE"
+        }
+      }
+    ],
+    "bed": {
+      "role": "perch",
+      "lines": [
+        "perch-end",
+        "perch-line"
+      ],
+      "beds": [
+        {
+          "id": "natural-branch",
+          "colour": null
+        },
+        {
+          "id": "birch-branch",
+          "colour": "#E3D2B6"
+        },
+        {
+          "id": "walnut-branch",
+          "colour": "#7E573F"
+        },
+        {
+          "id": "grey-branch",
+          "colour": "#A9A19B"
+        }
+      ]
+    }
+  }
+}

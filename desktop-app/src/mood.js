@@ -22,8 +22,8 @@ const LAST_UNTOLD_VERSION = '1.20.0'
 
 /**
  * Sad first, unless its head was petted since; then a conversation waiting on
- * the person; then busy beats resting, and among busy conversations the
- * latest news wins.
+ * the person; then one at work (thinking, working or talking) beats one only
+ * waiting, which beats resting; among those alike the latest news wins.
  */
 function pickMood(sessions, now, comfortedAt = 0) {
   const sad = sessions.filter(session => session.sadAt > comfortedAt)
@@ -49,7 +49,11 @@ function pickMood(sessions, now, comfortedAt = 0) {
     return 'calling'
   }
 
-  return active.reduce((latest, session) =>
+  // Waiting for its next step to begin, a conversation is not at work yet: it
+  // never covers another that is.
+  const atWork = active.filter(session => session.mood !== 'waiting')
+
+  return (atWork.length > 0 ? atWork : active).reduce((latest, session) =>
     session.updatedAt > latest.updatedAt ? session : latest,
   ).mood
 }

@@ -41,16 +41,37 @@
   "look": {
     "title": "外觀設定",
     "tabLooks": "外觀",
+    "pet": "寵物",
+    "animal": "動物",
     "cat": "貓咪",
     "coat": "花色",
+    "colourway": "配色",
+    "custom": "自訂",
+    "slotMain": "主色",
+    "slotSecond": "副色",
+    "slotThird": "第三色",
+    "done": "完成",
     "size": "大小",
-    "sizeHint": "桌上的貓有多大",
+    "sizeHint": "在桌面上有多大",
     "cushion": "坐墊顏色",
     "cans": "罐罐",
     "cansShown": "顯示罐罐",
     "cansShownHint": "看 Claude 的用量還剩多少",
     "canLabel": "罐罐顏色",
-    "canFood": "罐罐口味"
+    "canFood": "罐罐口味",
+    "bed": {
+      "cockatiel": "棲木顏色"
+    },
+    "part": {
+      "cockatiel": {
+        "grey": "身體",
+        "yellow": "頭和頭冠",
+        "cheek": "臉頰"
+      }
+    },
+    "millet": "小米穗",
+    "milletShown": "顯示小米穗",
+    "milletBow": "蝴蝶結顏色"
   },
   "cans": {
     "unknown": "還不知道罐罐剩多少",
@@ -58,12 +79,33 @@
     "weekLeft": "這週剩 {{percent}}",
     "mealGone": "這一餐吃光了",
     "weekGone": "這週吃光了",
-    "between": "・"
+    "between": "・",
+    "milletUnknown": "還不知道小米穗剩多少"
+  },
+  "animal": {
+    "cat": "貓咪",
+    "cockatiel": "玄鳳鸚鵡"
   },
   "coat": {
     "calico": "三花",
     "tuxedo": "賓士",
     "siamese": "暹羅"
+  },
+  "colourway": {
+    "calico": "三花",
+    "dilute-calico": "淡三花",
+    "chocolate-calico": "奶茶三花",
+    "tuxedo": "賓士",
+    "grey-and-white": "灰白",
+    "cream-and-white": "奶油白",
+    "seal-point": "海豹重點色",
+    "blue-point": "藍色重點色",
+    "lilac-point": "丁香重點色",
+    "normal-grey": "原生灰",
+    "lutino": "黃化",
+    "whiteface": "白面",
+    "cinnamon": "肉桂",
+    "albino": "白子"
   },
   "size": {
     "small": "小",
@@ -91,5 +133,11 @@
     "salmon": "鮭魚",
     "chicken": "雞肉",
     "beef": "牛肉"
+  },
+  "bed": {
+    "natural-branch": "原木",
+    "birch-branch": "白樺",
+    "walnut-branch": "胡桃木",
+    "grey-branch": "灰木"
   }
 }

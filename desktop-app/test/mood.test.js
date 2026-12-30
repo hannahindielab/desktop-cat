@@ -44,6 +44,20 @@ test('among busy conversations the latest news wins', () => {
   assert.equal(pickMood(sessions, NOW), 'talking')
 })
 
+test('a conversation at work wins over newer waiting', () => {
+  const sessions = [
+    { mood: 'working', updatedAt: NOW - 5000 },
+    { mood: 'waiting', updatedAt: NOW - 10 },
+  ]
+
+  assert.equal(pickMood(sessions, NOW), 'working')
+  assert.equal(
+    pickMood([sessions[1], { mood: 'resting', updatedAt: NOW }], NOW),
+    'waiting',
+    'with nothing at work, waiting still beats resting',
+  )
+})
+
 test('a conversation waiting on the person wins over newer busy news', () => {
   const sessions = [
     { mood: 'calling', updatedAt: NOW - 60_000 },

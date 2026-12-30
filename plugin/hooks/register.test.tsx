@@ -2,6 +2,8 @@ import type { AgentInfo } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
+import { CALICO, TUXEDO } from './coat-art'
+import { COLOURWAYS, customCushion, lineFor } from './colours'
 import { PLACE_ART } from './place-art'
 import { SOURCE, TABLES, pickLanguage, textIn } from './text'
 
@@ -111,7 +113,10 @@ test('the pane stays closed in a new conversation until /cat', async ($, on) => 
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(opened).toEqual([])
-  expect(tools).toMatchObject([{ name: 'feel_sad', isDeferred: false }])
+  expect(tools).toMatchObject([
+    { name: 'feel_sad', isDeferred: false },
+    { name: 'wait_on_background', isDeferred: false },
+  ])
 
   const answer = await $.command.run({
     command: 'cat',
@@ -359,6 +364,52 @@ test('a question put to the person meows in any mode', async ($, on) => {
   expect(await call()).toBe(1234)
 })
 
+const BROWSE = { tool: 'mcp__Claude_Browser__navigate', url: 'https://example.org' } as const
+
+// In the Claude desktop app the browser's card for a site not yet allowed
+// raises no PermissionRequest: the ask on the call is its only sign. A test's
+// ask is put to a PermissionRequest hook all the same, so these let it through
+// and look at what only the site card does: holding the paw out till the
+// browser call is over, whatever else ends meanwhile.
+test("a browser call to a site not yet allowed: the cat reaches out till the person answers the browser's card", async ($, on) => {
+  const { written, clock } = reports(on)
+  on('tool.check', () => ({ decision: 'ask' }))
+  on('classic.PermissionRequest', () => ({ decision: { behavior: 'allow' } }))
+  let answer = () => {}
+  on(
+    'tool.call',
+    () =>
+      new Promise(resolve => {
+        answer = () => resolve({ result: 'The user declined opening https://example.org.' })
+      }),
+  )
+
+  const browsing = $.tool.call(BROWSE)
+  await clock.advance(1000)
+  expect((await paneCat($)).label).toBe('等你回應')
+  expect(written.at(-1)).toMatchObject({ mood: 'calling', calledAt: 1234 })
+
+  // Waiting on the person for long, the card still holds it.
+  await clock.advance(5 * 60 * 1000)
+  expect((await paneCat($)).label).toBe('等你回應')
+
+  answer()
+  await browsing
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('做事中')
+  expect(written.at(-1)?.mood).toBe('working')
+})
+
+test('a browser call to a site already allowed puts up no card, and the cat does not reach out', async ($, on) => {
+  const call = lastCall(on)
+  on('tool.check', () => ({ decision: 'allow' }))
+  on('tool.call', () => ({ result: {} }))
+
+  await $.tool.call(BROWSE)
+  expect(await call()).toBe(0)
+  expect((await paneCat($)).label).toBe('做事中')
+})
+
 test('the cat meows when the work is done, not when it was interrupted', async ($, on) => {
   const call = lastCall(on)
 
@@ -543,6 +594,17 @@ test('a next-step box with no question ends the turn as before: the cat rests', 
 
 type Helper = Pick<AgentInfo, 'status' | 'spawnedBy'>
 
+// The engine's own word for the task behind each status.
+const TASK_STATUS: Record<AgentInfo['status'], AgentInfo['taskStatus']> = {
+  pending: 'pending',
+  running: 'running',
+  waiting: 'running',
+  idle: 'running',
+  completed: 'completed',
+  failed: 'failed',
+  killed: 'killed',
+}
+
 /** A conversation, started, whose helpers stand as `agents` says at each look,
     and the reports the desktop cat reads. */
 const sendingHelpers = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], agents: Helper[]) => {
@@ -563,12 +625,23 @@ const sendingHelpers = async ($: Parameters<TestBody>[0], on: Parameters<TestBod
   on('tool.call', () => ({ result: {} }))
   on('turn.complete', () => ({ text: '' }))
   on('agent.list', () => ({
-    value: agents.map((agent, index) => ({
-      id: `helper-${index}`,
-      description: 'Build the feature',
-      type: 'general-purpose',
-      ...agent,
-    })),
+    value: agents.map(
+      (agent, index): AgentInfo => ({
+        id: `helper-${index}`,
+        description: 'Build the feature',
+        type: 'general-purpose',
+        // Only a teammate waits for a message, idle.
+        kind: agent.status === 'idle' ? 'in_process_teammate' : 'local_agent',
+        taskStatus: TASK_STATUS[agent.status],
+        label: 'Build the feature',
+        startTime: 1234,
+        cwd: 'C:/Users/me/project',
+        tokenCount: 0,
+        tokenSamples: [],
+        hasRow: true,
+        ...agent,
+      }),
+    ),
   }))
   await $.session.start(START)
 
@@ -582,7 +655,7 @@ const sendingHelpers = async ($: Parameters<TestBody>[0], on: Parameters<TestBod
   return { written, clock, turn }
 }
 
-test('a turn that ends while helpers work on: the cat waits on them, ears up, with no meow', async ($, on) => {
+test('a turn that ends while helpers work on: the cat types on for them, with no meow', async ($, on) => {
   const helper: Helper = { status: 'running' }
   const { written, turn } = await sendingHelpers($, on, [helper])
 
@@ -592,10 +665,10 @@ test('a turn that ends while helpers work on: the cat waits on them, ears up, wi
     await turn()
 
     const cat = await paneCat($)
-    expect(cat.label).toBe('助手做事中')
-    expect(cat.alt).toMatch(/ears up/)
-    // The desktop cat draws it with its ears up too, and nothing is done yet to meow about.
-    expect(written.at(-1)).toMatchObject({ mood: 'waiting', calledAt: 0 })
+    expect(cat.label).toBe('背景做事中')
+    expect(cat.alt).toMatch(/keyboard/)
+    // The desktop cat types too, and nothing is done yet to meow about.
+    expect(written.at(-1)).toMatchObject({ mood: 'working', calledAt: 0 })
   }
 })
 
@@ -634,16 +707,130 @@ test('once the last helper is done, the cat sleeps even when nothing wakes the c
   await turn()
   first.status = 'completed'
   await clock.advance(10_000)
-  expect((await paneCat($)).label).toBe('助手做事中')
+  expect((await paneCat($)).label).toBe('背景做事中')
 
   // The other is stopped, and nothing wakes the conversation: after a moment
   // for it to wake, the cat sleeps, quietly.
   second.status = 'killed'
   await clock.advance(2000)
-  expect((await paneCat($)).label).toBe('助手做事中')
+  expect((await paneCat($)).label).toBe('背景做事中')
   await clock.advance(6000)
   expect((await paneCat($)).label).toBe('休息中')
   expect(written.at(-1)).toMatchObject({ mood: 'resting', calledAt: 0 })
+})
+
+test("a helper's browser card, after the conversation's turn is over: the cat reaches out till it's answered, then types on for the helpers", async ($, on) => {
+  on('tool.check', { tool: BROWSE.tool }, () => ({ decision: 'ask' }))
+  on('classic.PermissionRequest', () => ({ decision: { behavior: 'allow' } }))
+  let answer = () => {}
+  on(
+    'tool.call',
+    { tool: BROWSE.tool },
+    () =>
+      new Promise(resolve => {
+        answer = () => resolve({ result: 'The user declined opening https://example.org.' })
+      }),
+  )
+  const { written, clock, turn } = await sendingHelpers($, on, [{ status: 'running' }])
+  await turn()
+  expect(written.at(-1)).toMatchObject({ mood: 'working', calledAt: 0 })
+
+  const browsing = $.tool.call({ ...BROWSE, agentId: 'helper-0' })
+  await clock.advance(1000)
+  expect((await paneCat($)).label).toBe('等你回應')
+  expect(written.at(-1)).toMatchObject({ mood: 'calling' })
+
+  // The conversation's turn ends again meanwhile: the card still waits.
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('等你回應')
+  expect(written.at(-1)?.mood).toBe('calling')
+
+  answer()
+  await browsing
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('背景做事中')
+  expect(written.at(-1)?.mood).toBe('working')
+})
+
+/** Does this build have auto mode's tool.judge (2.1.326 on)? The cat must load
+    on builds without it, and these tests with it. */
+const hasJudge = ($: Parameters<TestBody>[0]) => typeof ($.tool as { judge?: unknown }).judge === 'function'
+
+/** A helper's browser call left waiting, its ask settled as `judged` says,
+    in a conversation whose turn is over and that runs in auto mode. */
+const autoBrowsing = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], judged: 'allow' | 'ask') => {
+  let id = ''
+  // Outermost of these, so every other tool event goes on to the ones below.
+  on('tool.*', (_, e, next) => (next.event === 'tool.judge' ? { decision: judged } : next(e)))
+  on('tool.check', { tool: BROWSE.tool }, (_, e) => {
+    id = e.tool_use_id ?? ''
+
+    return { decision: 'ask' }
+  })
+  on('classic.PermissionRequest', () => ({ decision: { behavior: 'allow' } }))
+  on('classic.UserPromptSubmit', () => ({}))
+  let answer = () => {}
+  on(
+    'tool.call',
+    { tool: BROWSE.tool },
+    () =>
+      new Promise(resolve => {
+        answer = () => resolve({ result: {} })
+      }),
+  )
+  const helpers = await sendingHelpers($, on, [{ status: 'running' }])
+  await $.classic.UserPromptSubmit({ prompt: 'Find a picture', permission_mode: 'auto' })
+  await helpers.turn()
+
+  const browsing = $.tool.call({ ...BROWSE, agentId: 'helper-0' })
+  await helpers.clock.settle()
+
+  // Auto mode's classifier, as the engine asks it once the check said ask.
+  if (hasJudge($)) {
+    await ($.tool as unknown as { judge: (e: object) => Promise<unknown> }).judge({
+      tool: BROWSE.tool,
+      input: { url: BROWSE.url },
+      tool_use_id: id,
+      agentId: 'helper-0',
+    })
+  }
+
+  await helpers.clock.advance(1000)
+  // The conversation's turn ends again while the call still waits.
+  await $.turn.complete(ANSWERED)
+  await helpers.clock.settle()
+
+  return { ...helpers, browsing, answer: () => answer() }
+}
+
+test('in auto mode a site the classifier allows opens with no card: the paw does not stay out for it', async ($, on) => {
+  const { written, browsing, answer } = await autoBrowsing($, on, 'allow')
+
+  expect((await paneCat($)).label).toBe('背景做事中')
+  expect(written.at(-1)?.mood).toBe('working')
+
+  // The page opens.
+  answer()
+  await browsing
+})
+
+test('in auto mode a site the classifier leaves to the person puts the card up: the paw stays out till it is answered', async ($, on) => {
+  const { written, clock, browsing, answer } = await autoBrowsing($, on, 'ask')
+
+  if (hasJudge($)) {
+    expect((await paneCat($)).label).toBe('等你回應')
+    expect(written.at(-1)?.mood).toBe('calling')
+  } else {
+    // A build with no classifier step to hear: in auto mode the cat never
+    // takes a browser ask for a card, and types on for the helpers.
+    expect((await paneCat($)).label).toBe('背景做事中')
+  }
+
+  answer()
+  await browsing
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('背景做事中')
 })
 
 test('while helpers work on for long, the desktop cat keeps hearing that the conversation is busy', async ($, on) => {
@@ -657,8 +844,67 @@ test('while helpers work on for long, the desktop cat keeps hearing that the con
   // Well before the half hour after which the desktop cat stops counting it.
   await clock.advance(60 * 1000)
   expect(written).toHaveLength(told + 1)
-  expect(written.at(-1)?.mood).toBe('waiting')
+  expect(written.at(-1)?.mood).toBe('working')
   expect(written.at(-1)?.updatedAt).toBeGreaterThanOrEqual(1234 + 10 * 60 * 1000)
+})
+
+const WAIT_TOOL = 'mcp__desktop-cat__wait_on_background'
+
+test('a turn that ends to wait on its background work: the cat types on, with no meow, however long it takes', async ($, on) => {
+  const { written, clock } = await sendingHelpers($, on, [])
+
+  // Only what the cat shows changes: nobody is asked.
+  expect((await $.tool.check({ tool: WAIT_TOOL, input: {} })).decision).toBe('allow')
+  await $.tool.call({ tool: 'Bash', command: 'npm test', run_in_background: true })
+  expect(JSON.stringify(await $.tool.call({ tool: WAIT_TOOL }))).toContain('keeps working')
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+
+  const cat = await paneCat($)
+  expect(cat.label).toBe('背景做事中')
+  expect(cat.alt).toMatch(/keyboard/)
+  expect(written.at(-1)).toMatchObject({ mood: 'working', calledAt: 0 })
+
+  // No helper to see done, and no wait too long for it: the cat types on, and
+  // the desktop cat keeps hearing so past the half hour it would stop counting.
+  await clock.advance(45 * 60 * 1000)
+  expect((await paneCat($)).label).toBe('背景做事中')
+  expect(written.at(-1)).toMatchObject({ mood: 'working', calledAt: 0 })
+  expect(written.at(-1)?.updatedAt).toBeGreaterThanOrEqual(1234 + 40 * 60 * 1000)
+})
+
+test('woken by its background work, the conversation answers and the cat calls as before', async ($, on) => {
+  engineSteps(on)
+  const { written, clock, turn } = await sendingHelpers($, on, [])
+
+  await $.tool.call({ tool: WAIT_TOOL })
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('背景做事中')
+
+  // The work's end wakes the conversation: a turn of its own, to its answer.
+  await step($, 0)
+  await turn()
+  expect((await paneCat($)).label).toBe('休息中')
+  expect(written.at(-1)).toMatchObject({ mood: 'resting', calledAt: 1234 })
+})
+
+test('a turn cut short, or one that asks in the box, does not wait on its background work', async ($, on) => {
+  const { written, clock } = await sendingHelpers($, on, [])
+
+  await $.tool.call({ tool: WAIT_TOOL })
+  await $.turn.complete({ ...ANSWERED, reason: 'aborted', isAborted: true })
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('休息中')
+
+  // The box asks, and the cat's own call after it is no work that moves the
+  // turn on: the person is asked.
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'Tests are running.', ask: 'Ship it after?' })
+  await $.tool.call({ tool: WAIT_TOOL })
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('等你回應')
+  expect(written.at(-1)).toMatchObject({ mood: 'calling' })
 })
 
 test("in the Claude app the report carries the app's own id for the conversation, for the desktop cat to open it", async ($, on) => {
@@ -1010,6 +1256,93 @@ test("the task list updated beside the box is the turn's own bookkeeping: the qu
   expect(written.at(-1)).toMatchObject({ mood: 'calling', callsAgain: false })
 })
 
+/** Something that is not the person starts a turn, which works and ends with nothing to ask. */
+const interrupted = async ($: Parameters<TestBody>[0], kind: 'peer' | 'task-notification' | 'composer') => {
+  await $.prompt.submit({ text: 'news', wait: false, origin: { kind } })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.turn.complete(ANSWERED)
+}
+
+test("another session's message, or a task's notice, leaves the question in the box standing: the cat reaches out again, with no new meow", async ($, on) => {
+  const { written, clock } = endingWithTheBox(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+
+  await askInTheBox($, clock)
+  expect(written.at(-1)).toMatchObject({ mood: 'calling', calledAt: 1234 })
+
+  for (const kind of ['peer', 'task-notification'] as const) {
+    await clock.advance(60 * 1000)
+    await interrupted($, kind)
+    await clock.settle()
+
+    expect((await paneCat($)).label).toBe('等你回應')
+    // Still the first call's time: the desktop cat has meowed for it already.
+    expect(written.at(-1)).toMatchObject({ mood: 'calling', calledAt: 1234, callsAgain: false })
+  }
+})
+
+test('once the person speaks, the question is over: their turn ends as any turn does', async ($, on) => {
+  const { written, clock } = endingWithTheBox(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+
+  await askInTheBox($, clock)
+  await clock.advance(60 * 1000)
+  await interrupted($, 'composer')
+  await clock.settle()
+
+  expect((await paneCat($)).label).toBe('休息中')
+  // The work done: a meow of its own.
+  expect(written.at(-1)).toMatchObject({ mood: 'resting', calledAt: 1234 + 60 * 1000 })
+
+  // And the next turn someone else starts finds nothing waiting.
+  await interrupted($, 'peer')
+  await clock.settle()
+  expect(written.at(-1)).toMatchObject({ mood: 'resting' })
+})
+
+test('a question in the box still stands when a turn someone else started ends to wait on its background work', async ($, on) => {
+  const { written, clock } = endingWithTheBox(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+
+  await askInTheBox($, clock)
+  await clock.advance(60 * 1000)
+  await $.prompt.submit({ text: 'news', wait: false, origin: { kind: 'task-notification' } })
+  await $.tool.call({ tool: 'mcp__desktop-cat__wait_on_background' })
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+
+  // The person still has a question to answer: the paw stays out for it.
+  expect((await paneCat($)).label).toBe('等你回應')
+  expect(written.at(-1)).toMatchObject({ mood: 'calling', calledAt: 1234, callsAgain: false })
+
+  // Answered, the next such turn waits as any does.
+  await $.prompt.submit({ text: 'yes', wait: false, origin: { kind: 'composer' } })
+  await $.tool.call({ tool: 'mcp__desktop-cat__wait_on_background' })
+  await $.turn.complete(ANSWERED)
+  await clock.settle()
+  expect((await paneCat($)).label).toBe('背景做事中')
+  expect(written.at(-1)).toMatchObject({ mood: 'working' })
+})
+
+test('a question put off keeps its reminder through a turn the person did not start', async ($, on) => {
+  const { written, clock } = endingWithTheBox(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  engineDraws(on)
+
+  await askInTheBox($, clock)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'remind-in30' })
+  await clock.settle()
+  await ui.unmount()
+  const at = 1234 + HOUR / 2
+  expect(written.at(-1)).toMatchObject({ mood: 'calling', remindAt: at })
+
+  await interrupted($, 'peer')
+  await clock.settle()
+  expect(written.at(-1)).toMatchObject({ mood: 'calling', calledAt: 1234, remindAt: at })
+  expect(await reminderRow($)).toEqual({ words: [`將在 ${timeOfDay(at)} 提醒你`], buttons: ['取消'] })
+})
+
 /** A card that holds the work up and is left unanswered: the reports the desktop cat reads, and the answer. */
 const cardLeftWaiting = (on: Parameters<TestBody>[1]) => {
   const written: { mood: string; updatedAt: number; calledAt: number; callsAgain: boolean }[] = []
@@ -1286,6 +1619,38 @@ test('the cat voice is medium unless asked to be light, and a strength turns it 
   expect(await voiceText()).toContain('one small cat touch')
 })
 
+test('the voice is the animal on the desktop: the cockatiel chirps, the cat meows', async ($, on) => {
+  const files = desktopFiles(on, { animal: 'cockatiel' })
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'You are Claude.', scope: 'shared' }] }))
+  const voiceText = async () =>
+    (
+      await $.prompt.compose({
+        model: 'claude-opus-5-5',
+        promptModel: 'claude-opus-5-5',
+        surfaces: ['desktop'],
+        tools: [],
+        outputStyle: null,
+        traits: [],
+      })
+    ).sections.find(section => section.id === 'desktop-cat:voice')?.text ?? ''
+
+  const bird = await voiceText()
+  expect(bird).toContain('Cockatiel voice')
+  expect(bird).toContain('啾')
+  expect(bird).toContain('hopping over to a file')
+  expect(bird).not.toContain('喵')
+
+  files.set(PREFS, JSON.stringify({ animal: 'cockatiel', voiceLevel: 'light' }))
+  expect(await voiceText()).toContain('one small bird touch')
+
+  // Back to the cat, it meows again.
+  files.set(PREFS, JSON.stringify({ animal: 'cat' }))
+  const cat = await voiceText()
+  expect(cat).toContain('Cat voice')
+  expect(cat).toContain('喵')
+  expect(cat).not.toContain('啾')
+})
+
 test('what a pat means is in the prompt, with the cat voice on or off', async ($, on) => {
   const files = desktopFiles(on)
   on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'You are Claude.', scope: 'shared' }] }))
@@ -1490,6 +1855,192 @@ test('the cans hear how much of each window is left and when it fills again', as
   // Off a subscription: nothing to show, nothing written.
   await measure(['rateLimits'], [])
   expect(written).toHaveLength(1)
+})
+
+/** The cat in the pane, asleep on its cushion, as the desktop cat's choices dress it. */
+const catNow = async ($: Parameters<TestBody>[0]) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const cat = await ui.find({ type: 'Svg' })
+  await ui.unmount()
+
+  return String(cat?.props.source)
+}
+
+test('a colourway chosen on the desktop dresses the coat in its furs, and its fur lines follow them', async ($, on) => {
+  const grey = COLOURWAYS.tuxedo.find(way => way.id === 'grey-and-white')?.fur.dark ?? ''
+  const files = desktopFiles(on, { coat: 'tuxedo', coatWay: { tuxedo: 'grey-and-white' } })
+  const clock = mock.clock(on, { now: 1234 })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start(START)
+  const greyCat = await catNow($)
+
+  expect(greyCat).toContain(`fill:${grey}`)
+  expect(greyCat).not.toContain(TUXEDO.colours.dark)
+  // The lines on the grey fur, a step from it as the drawn ones are from black.
+  expect(greyCat).toContain(`fill:${lineFor(grey, TUXEDO.colours.dark, TUXEDO.colours.tickLight ?? '')}`)
+  // The white fur stays as drawn.
+  expect(greyCat).toContain(TUXEDO.lying.colours.white)
+
+  // Back to the coat as drawn.
+  files.set(PREFS, JSON.stringify({ coat: 'tuxedo', coatWay: { tuxedo: 'tuxedo' } }))
+  await clock.advance(2000)
+  expect(await catNow($)).toContain(`fill:${TUXEDO.colours.dark}`)
+})
+
+test("a custom coat wears the furs picked; a fur not picked, or picked as no colour, stays as drawn", async ($, on) => {
+  desktopFiles(on, {
+    coat: 'calico',
+    coatWay: { calico: 'custom', tuxedo: 'grey-and-white' },
+    coatCustom: { calico: { orange: '#3a6ea5', white: 'snow', dark: '#3F3D3D' } },
+  })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start(START)
+  const custom = await catNow($)
+
+  expect(custom).toContain('fill:#3A6EA5')
+  expect(custom).not.toContain(CALICO.colours.orange)
+  expect(custom).toContain(`fill:${lineFor('#3A6EA5', CALICO.colours.orange ?? '', CALICO.colours.tickDark ?? '')}`)
+  // Picked as drawn, or as no colour: as drawn asleep, lines and all.
+  expect(custom).toContain(`fill:${CALICO.lying.colours.white}`)
+  expect(custom).toContain(`fill:${CALICO.lying.colours.dark}`)
+  expect(custom).toContain(`fill:${CALICO.lying.colours.tickLight}`)
+})
+
+test('a fur line on a fur picked nearly black turns light, so it still shows', async () => {
+  const line = lineFor('#111111', CALICO.colours.orange ?? '', CALICO.colours.tickDark ?? '')
+  const lightness = (colour: string) => parseInt(colour.slice(1, 3), 16) + parseInt(colour.slice(3, 5), 16) + parseInt(colour.slice(5, 7), 16)
+
+  expect(lightness(line)).toBeGreaterThan(lightness('#111111'))
+  // On the fur as drawn, the line as drawn.
+  expect(lineFor(CALICO.colours.white, CALICO.colours.white, CALICO.colours.line)).toBe(CALICO.colours.line)
+})
+
+test('the cat sleeps on a cushion of the colour picked, its seams to match; with no colour picked, on the first', async ($, on) => {
+  const files = desktopFiles(on, { cushion: 'custom', cushionCustom: '#c06c84' })
+  const clock = mock.clock(on, { now: 1234 })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start(START)
+  const picked = customCushion('#C06C84')
+
+  expect(await catNow($)).toContain(`fill:${picked.colour}`)
+  expect(await catNow($)).toContain(`fill:${picked.seam}`)
+
+  files.set(PREFS, JSON.stringify({ cushion: 'custom' }))
+  await clock.advance(2000)
+  expect(await catNow($)).toContain('fill:#9FAB87')
+})
+
+test('the cat becomes the animal the desktop cat chose, its own drawing in every pose, and the cat again in its coat', async ($, on) => {
+  const files = desktopFiles(on, { animal: 'cockatiel', coat: 'tuxedo' })
+  const clock = mock.clock(on, { now: 1234 })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+  await $.session.start(START)
+  let said: string | undefined
+  const picture = async (site: typeof PANE | typeof REPLY) => {
+    const ui = await $.ui.mount({ ...site, surface: 'desktop' })
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+    said = String(drawn?.props.alt)
+
+    return String(drawn?.props.source)
+  }
+  // The cockatiel in its own yellow, in the cat's window; no cat fur, no cushion.
+  const bird = await picture(PANE)
+  // What the pictures say they show is the bird as well.
+  expect(said).toBe('A cockatiel asleep on its perch')
+  expect(bird).toContain('#FBD386')
+  expect(bird).not.toContain('#4A4646')
+  expect(bird).not.toContain('--cushion')
+  expect(await picture(REPLY)).toContain('#FBD386')
+  expect(said).toBe("A cockatiel's face")
+
+  // The cat again, in the coat it had; and an animal this cat does not know is the cat.
+  for (const animal of ['cat', 'lion']) {
+    files.set(PREFS, JSON.stringify({ animal, coat: 'tuxedo' }))
+    await clock.advance(2000)
+    const back = await picture(PANE)
+    expect(back).toContain('#4A4646')
+    expect(back).not.toContain('#FBD386')
+    expect(said).toBe('A cat asleep on its cushion')
+  }
+})
+
+test('another animal wears the colours and bed the desktop cat chose for it, and its own again', async ($, on) => {
+  const files = desktopFiles(on, { animal: 'cockatiel', coatWay: { cockatiel: 'cinnamon' }, bed: { cockatiel: 'walnut-branch' } })
+  const clock = mock.clock(on, { now: 1234 })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+  await $.session.start(START)
+  const picture = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+
+    return String(drawn?.props.source)
+  }
+  // Cinnamon, not its own grey; asleep, on its walnut branch.
+  const bird = await picture()
+  expect(bird).toContain('#A68B76')
+  expect(bird).toContain('#7E573F')
+  expect(bird).not.toContain('#9B8F96')
+
+  // Its own colours picked: a body of its own, the rest as drawn.
+  files.set(PREFS, JSON.stringify({ animal: 'cockatiel', coatWay: { cockatiel: 'custom' }, coatCustom: { cockatiel: { grey: '#123456' } } }))
+  await clock.advance(2000)
+  expect(await picture()).toContain('#123456')
+
+  // Nothing chosen for it: as drawn.
+  files.set(PREFS, JSON.stringify({ animal: 'cockatiel' }))
+  await clock.advance(2000)
+  const drawn = await picture()
+  expect(drawn).toContain('#9B8F96')
+  expect(drawn).not.toContain('#123456')
+})
+
+test('another animal dresses for the place the desktop cat is in', async ($, on) => {
+  const [first] = PLACE_NAMES
+
+  if (first === undefined) {
+    return
+  }
+  desktopFiles(on, { animal: 'cockatiel', place: first })
+  mock.clock(on, { now: 1234 })
+  on('command.register', () => ({ value: { command: 'cat' } }))
+  on('tool.register', () => ({ value: { tool: SAD_TOOL } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+  await $.session.start(START)
+  const ui = await $.ui.mount({ ...REPLY, surface: 'desktop' })
+  const drawn = await ui.find({ type: 'Svg' })
+  await ui.unmount()
+  const face = String(drawn?.props.source)
+  expect(face).toContain('#FBD386')
+  for (const thing of thingsIn(PLACE_ART[first].head.sitting)) {
+    expect(face).toContain(`data-thing="${thing}"`)
+  }
 })
 
 test('a cat with no choice made yet wears the calico coat', async ($, on) => {

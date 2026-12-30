@@ -41,8 +41,16 @@
   "look": {
     "title": "Personalize",
     "tabLooks": "Appearance",
+    "pet": "Pet",
+    "animal": "Animal",
     "cat": "Cat",
     "coat": "Coat",
+    "colourway": "Colors",
+    "custom": "Custom",
+    "slotMain": "Main",
+    "slotSecond": "Second",
+    "slotThird": "Third",
+    "done": "Done",
     "size": "Size",
     "sizeHint": "How big it is on your desktop",
     "cushion": "Cushion color",
@@ -50,7 +58,20 @@
     "cansShown": "Show cans",
     "cansShownHint": "See how much Claude usage you have left",
     "canLabel": "Can color",
-    "canFood": "Flavor"
+    "canFood": "Flavor",
+    "bed": {
+      "cockatiel": "Perch color"
+    },
+    "part": {
+      "cockatiel": {
+        "grey": "Body",
+        "yellow": "Head and crest",
+        "cheek": "Cheeks"
+      }
+    },
+    "millet": "Millet",
+    "milletShown": "Show millet",
+    "milletBow": "Ribbon color"
   },
   "cans": {
     "unknown": "Not sure how much is left yet",
@@ -58,12 +79,33 @@
     "weekLeft": "This week: {{percent}} left",
     "mealGone": "This meal: all eaten",
     "weekGone": "This week: all eaten",
-    "between": " · "
+    "between": " · ",
+    "milletUnknown": "Not sure how much millet is left yet"
+  },
+  "animal": {
+    "cat": "Cat",
+    "cockatiel": "Cockatiel"
   },
   "coat": {
     "calico": "Calico",
     "tuxedo": "Tuxedo",
     "siamese": "Siamese"
+  },
+  "colourway": {
+    "calico": "Calico",
+    "dilute-calico": "Dilute calico",
+    "chocolate-calico": "Chocolate calico",
+    "tuxedo": "Tuxedo",
+    "grey-and-white": "Gray and white",
+    "cream-and-white": "Cream and white",
+    "seal-point": "Seal point",
+    "blue-point": "Blue point",
+    "lilac-point": "Lilac point",
+    "normal-grey": "Normal gray",
+    "lutino": "Lutino",
+    "whiteface": "Whiteface",
+    "cinnamon": "Cinnamon",
+    "albino": "Albino"
   },
   "size": {
     "small": "Small",
@@ -91,5 +133,11 @@
     "salmon": "Salmon",
     "chicken": "Chicken",
     "beef": "Beef"
+  },
+  "bed": {
+    "natural-branch": "Natural",
+    "birch-branch": "Birch",
+    "walnut-branch": "Walnut",
+    "grey-branch": "Gray wood"
   }
 }

@@ -681,15 +681,27 @@ async function run() {
   await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'the appearance window')
   const look = BrowserWindow.getAllWindows().find(other => other !== win)
   const inLook = code => look.webContents.executeJavaScript(code)
-  // The coat and size on the first page; the place and its volume on the second.
-  await waitFor(async () => (await inLook('document.querySelectorAll(".segment.on").length')) === 4, 'the window to show the choices')
+  // The animal, coat and size on the first page; the place and its volume on the second.
+  await waitFor(async () => (await inLook('document.querySelectorAll(".segment.on").length')) === 5, 'the window to show the choices')
   assert.equal(look.getTitle(), '外觀設定')
   assert.equal(await inLook('document.querySelector("[data-page=place]").hidden'), true, 'it opens on the first page')
   assert.equal(await inLook('document.querySelector("[data-look=coat] .on").textContent'), '三花')
   assert.equal(await inLook('[...document.querySelectorAll("[data-look=coat] .segment")].map(choice => choice.textContent).join()'), '三花,賓士,暹羅')
   assert.equal(await inLook('document.querySelector("[data-look=size] .on").textContent'), '中')
-  assert.equal(await inLook('document.querySelectorAll("[data-look=cushion] .swatch").length'), 8)
-  assert.equal(await inLook('document.querySelectorAll("[data-look=canLabel] .swatch").length'), 9)
+  // Each colour row ends in a colour of one's own.
+  assert.deepEqual(
+    await inLook('[...document.querySelectorAll("[data-look=coatWay] .swatch")].map(way => way.title)'),
+    ['三花', '淡三花', '奶茶三花', '自訂'],
+  )
+  assert.equal(await inLook('document.querySelector("[data-named=coatWay]").textContent'), '三花')
+  assert.equal(await inLook('document.querySelector("[data-slots]").hidden'), true, 'no slots until its own colourway')
+  assert.equal(await inLook('document.querySelectorAll("[data-look=cushion] .swatch").length'), 9)
+  assert.equal(await inLook('document.querySelectorAll("[data-look=canLabel] .swatch").length'), 10)
+  assert.deepEqual(
+    await inLook('[...document.querySelectorAll(".swatch.custom")].map(own => own.classList.contains("empty"))'),
+    [false, true, true],
+    'the coat\'s own shows its colours; the cushion and label have none yet',
+  )
   assert.equal(await inLook('document.querySelectorAll("[data-look=canFood] .swatch").length'), 4)
   item('外觀設定').click()
   await wait(200)
@@ -709,6 +721,69 @@ async function run() {
   await wait(300)
   fs.writeFileSync(path.join(shots, 'pet-tuxedo.png'), (await page.capturePage()).toPNG())
   console.log('ok - the window changes the coat at once, in the pose the cat is in')
+
+  // Another animal: the cat on the desk becomes it, in the same pose, in its
+  // own drawing; the coat's rows step aside; the cat again, in its coat.
+  const catOnlyHidden = () => inLook('[...document.querySelectorAll("[data-cat-only]")].map(row => row.hidden)')
+  const bedHidden = () => inLook('document.querySelector("[data-animal-only]").hidden')
+  assert.deepEqual(await catOnlyHidden(), [false, false], 'the cat: its coat and cushion')
+  assert.equal(await bedHidden(), true, 'the cat has no bed to colour')
+  // The cat first, then the animals this copy has: the cockatiel among them.
+  const animalNames = await inLook('[...document.querySelectorAll("[data-look=animal] .segment")].map(button => button.textContent)')
+  assert.equal(animalNames[0], '貓咪')
+  assert.ok(animalNames.includes('玄鳳鸚鵡'), animalNames.join())
+  await inLook('document.querySelector("[data-look=animal] [data-value=cockatiel]").click()')
+  await waitFor(async () => (await coat()) === 'cockatiel', 'the cockatiel')
+  assert.equal(await pose(), 'talking', 'the same pose as the cockatiel')
+  assert.match(await drawing(), /#FBD386/, 'in its own yellow')
+  assert.equal(prefs().animal, 'cockatiel', 'kept for the Claude cat to follow')
+  assert.equal(prefs().coat, 'tuxedo', 'the coat kept for the cat')
+  await waitFor(async () => (await catOnlyHidden()).every(Boolean), 'the coat and cushion rows put away')
+  await waitFor(async () => !(await bedHidden()), 'its branch row shown')
+  await waitFor(async () => /#FBD386/.test(await inLook('document.getElementById("cat").innerHTML')), 'the picture, the cockatiel too')
+  // Its own voice: its call, its chirp when picked up, its soft chirrups when
+  // petted, its chatter cut from its call.
+  await waitFor(async () => (await sound()).voice === 'cockatiel', "the cockatiel's voice")
+  assert.deepEqual((await sound()).sounds, {
+    meow: 'sounds/cockatiel/call.wav',
+    mew: 'sounds/cockatiel/lift.wav',
+    purr: 'sounds/cockatiel/pet.wav',
+    chatter: 'sounds/cockatiel/call.wav',
+  })
+  await waitFor(async () => (await sound()).chatterReady, 'its call read for its chatter')
+  // Its chirrups loaded in place of the purr: a loop of about three and a half seconds.
+  await waitFor(async () => Math.abs((await sound()).purrSeconds - 3.5) < 0.1, 'its chirrups loaded')
+  // Beside it what it eats: millet sprays, not cans; the window says so, and
+  // has no flavour to choose.
+  const foodOnDesk = () => inPage("canStand.querySelector('svg')?.dataset.food ?? 'cans'")
+  const foodInPicture = () => inLook('document.getElementById("cans").firstElementChild?.dataset.food ?? "cans"')
+  const wordOf = key => inLook(`document.querySelector('[data-millet="${key}"]').textContent`)
+  await waitFor(async () => (await foodOnDesk()) === 'millet', 'millet sprays beside the cockatiel')
+  await waitFor(async () => (await foodInPicture()) === 'millet', "the window's picture too")
+  await waitFor(async () => (await wordOf('look.millet')) === '小米穗', 'the millet heading')
+  assert.equal(await wordOf('look.milletShown'), '顯示小米穗')
+  assert.equal(await wordOf('look.milletBow'), '蝴蝶結顏色')
+  assert.equal(await inLook('document.querySelector("[data-cans-only]").hidden'), true, 'no flavour to choose')
+  await wait(300)
+  fs.writeFileSync(path.join(shots, 'pet-cockatiel.png'), (await page.capturePage()).toPNG())
+  fs.writeFileSync(path.join(shots, 'look-cockatiel.png'), (await look.webContents.capturePage()).toPNG())
+  await inLook('document.querySelector("[data-look=animal] [data-value=cat]").click()')
+  await waitFor(async () => (await coat()) === 'tuxedo', 'the cat again, in its coat')
+  await waitFor(async () => (await sound()).voice === 'cat', "the cat's own voice again")
+  assert.equal((await sound()).sounds.meow, 'sounds/meow.wav')
+  assert.equal((await sound()).sounds.purr, 'sounds/purr.wav')
+  assert.equal((await sound()).sounds.chatter, 'sounds/meow.wav')
+  await waitFor(async () => (await catOnlyHidden()).every(hidden => !hidden), 'its rows back')
+  await waitFor(bedHidden, 'the bed row put away')
+  await waitFor(async () => (await foodOnDesk()) === 'cans', 'the cans again')
+  await waitFor(async () => (await foodInPicture()) === 'cans', "the window's cans again")
+  assert.equal(await wordOf('look.millet'), '罐罐')
+  assert.equal(await wordOf('look.milletBow'), '罐罐顏色')
+  assert.equal(await inLook('document.querySelector("[data-cans-only]").hidden'), false, 'the flavours back')
+  await inLook('window.look.set({ animal: "lion" })')
+  await wait(200)
+  assert.equal(prefs().animal, 'cat', 'an animal there is not is refused')
+  console.log('ok - another animal stands in for the cat, in the same pose, and the cat comes back in its coat')
 
   // The window may only ask for the choices there are.
   await inLook('window.look.set({ coat: "lion", size: "huge", canLabel: "gold", nothing: 1 })')
@@ -748,7 +823,7 @@ async function run() {
   item = await openMenu()
   assert.equal(item('Claude 貓語氣').checked, true, 'the voice is on until switched off')
   item('Claude 貓語氣').click({ checked: false })
-  assert.deepEqual(prefs(), { coat: 'tuxedo', voice: false }, 'voice off, coat kept')
+  assert.deepEqual(prefs(), { animal: 'cat', coat: 'tuxedo', voice: false }, 'voice off, the animal and coat kept')
   fs.writeFileSync(prefsFile, JSON.stringify({ coat: 'tuxedo', voice: true }))
   item = await openMenu()
   assert.equal(item('Claude 貓語氣').checked, true, '/cat-voice switching it back on shows here')
@@ -928,7 +1003,7 @@ async function run() {
   await waitFor(async () => (await inLook('document.querySelector("[data-named=cushion]").textContent')) === '莓果紅', 'its name shown')
   assert.deepEqual(
     await inLook('[...document.querySelectorAll("[data-look] .on")].map(chosen => chosen.dataset.value)'),
-    ['calico', 'medium', 'berry', 'coral', 'tuna', 'none', 'medium'],
+    ['cat', 'calico', 'calico', 'medium', 'berry', 'coral', 'tuna', 'none', 'medium'],
     'each row marks what is chosen',
   )
   assert.equal(await inLook('document.getElementById("stand").classList.contains("lying")'), true, 'the picture shows the cat on its cushion')
@@ -1012,6 +1087,205 @@ async function run() {
   await inLook('document.querySelector("[data-switch=cansShown]").click()')
   await waitFor(async () => !(await inPage('canStand.hidden')), 'the cans back')
   console.log('ok - the window dresses the cans and puts them away')
+
+  // Colours of one's own. A colourway first: the cat on the desk and the
+  // window's picture take its furs, and the lines follow them.
+  const stageColour = name => inPage(`stage.style.getPropertyValue('${name}')`)
+  const pictureColour = name => inLook(`document.getElementById('stand').style.getPropertyValue('${name}')`)
+  const typeColour = hex =>
+    inLook(`(() => {
+      const box = document.querySelector('hex-input').shadowRoot.querySelector('input')
+      box.value = '${hex}'
+      box.dispatchEvent(new Event('input'))
+    })()`)
+  const pickerShown = () => inLook('!document.getElementById("picker").hidden')
+  // Inside the window, clear of the picture.
+  const pickerFits = () =>
+    inLook(`(() => {
+      const box = document.getElementById('picker').getBoundingClientRect()
+      const picture = document.querySelector('.preview').getBoundingClientRect()
+      return box.top >= picture.bottom && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth
+    })()`)
+  await inLook('document.querySelector("[data-look=coatWay] [data-value=dilute-calico]").click()')
+  await waitFor(async () => (await stageColour('--fur-orange')) === '#E9C29A', 'the dilute calico on the desk')
+  assert.equal(await stageColour('--fur-dark'), '#8C929C')
+  assert.equal(await stageColour('--fur-white'), '', 'its white as drawn')
+  assert.match(await stageColour('--fur-orange-line'), /^#[0-9A-F]{6}$/, 'a line that follows the fur')
+  assert.notEqual(await stageColour('--fur-orange-line'), '#87542B', 'not the drawn one')
+  assert.deepEqual(prefs().coatWay, { calico: 'dilute-calico' }, 'kept for the Claude cat to follow')
+  await waitFor(async () => (await pictureColour('--fur-orange')) === '#E9C29A', 'the picture in it too')
+  assert.equal(await inLook('document.querySelector("[data-named=coatWay]").textContent'), '淡三花')
+  console.log('ok - a colourway dresses the cat, its lines following its furs')
+
+  // Its own colourway: its slots show, and the picker opens on the first.
+  await inLook('document.querySelector("[data-look=coatWay] .custom").click()')
+  await waitFor(pickerShown, 'the picker')
+  assert.deepEqual(
+    await inLook('[...document.querySelectorAll("[data-slots] .slot")].map(slot => [slot.textContent, slot.classList.contains("open")])'),
+    [['主色', true], ['副色', false], ['第三色', false]],
+  )
+  await waitFor(async () => (await stageColour('--fur-orange')) === '', 'the coat as drawn until a fur is picked')
+  await waitFor(pickerFits, 'the picker inside the window, clear of the picture')
+  await typeColour('#2F2B2A')
+  await waitFor(async () => (await stageColour('--fur-orange')) === '#2F2B2A', 'a nearly black main fur')
+  const lineOnBlack = await stageColour('--fur-orange-line')
+  assert.ok(parseInt(lineOnBlack.slice(1, 3), 16) > 0x2f, `a lighter line on it, not darker: ${lineOnBlack}`)
+  assert.deepEqual(prefs().coatWay, { calico: 'custom' })
+  assert.equal(prefs().coatCustom.calico.orange, '#2F2B2A')
+  await waitFor(async () => (await pictureColour('--fur-orange')) === '#2F2B2A', 'the picture follows')
+  await waitFor(
+    async () => (await inLook('getComputedStyle(document.querySelector("[data-slots] .slot i")).backgroundColor')) === 'rgb(47, 43, 42)',
+    'the slot shows it',
+  )
+  await waitFor(async () => (await inLook('document.querySelector("[data-named=coatWay]").textContent')) === '自訂', 'named 自訂')
+  fs.writeFileSync(path.join(shots, 'look-colour-coat.png'), (await look.webContents.capturePage()).toPNG())
+  // Short hex is the long one.
+  await inLook('document.querySelectorAll("[data-slots] .slot")[2].click()')
+  await typeColour('#abc')
+  await waitFor(async () => (await stageColour('--fur-dark')) === '#AABBCC', 'the third fur, typed short')
+  await inLook('document.querySelector("#picker .done").click()')
+  await waitFor(async () => !(await pickerShown()), 'the picker put away')
+  await waitFor(
+    () => inLook('innerHeight === Math.ceil(document.body.getBoundingClientRect().height)'),
+    'the window fitting its page again',
+  )
+  console.log('ok - a coat of one\'s own colours, picked fur by fur')
+
+  // Another coat keeps its own colourway; back, the calico's are as left.
+  await inLook('document.querySelector("[data-look=coat] [data-value=tuxedo]").click()')
+  await waitFor(async () => (await coat()) === 'tuxedo', 'the tuxedo coat')
+  assert.equal(await stageColour('--fur-orange'), '', 'none of the calico\'s colours on it')
+  await waitFor(
+    async () => (await inLook('[...document.querySelectorAll("[data-look=coatWay] .swatch")].map(way => way.title).join()')) === '賓士,灰白,奶油白,自訂',
+    'the tuxedo\'s colourways',
+  )
+  assert.equal(await inLook('document.querySelector("[data-slots]").hidden'), true)
+  await inLook('document.querySelector("[data-look=coat] [data-value=calico]").click()')
+  await waitFor(async () => (await stageColour('--fur-orange')) === '#2F2B2A', 'the calico in its own colours again')
+  await inLook('document.querySelector("[data-look=coatWay] [data-value=calico]").click()')
+  await waitFor(async () => (await stageColour('--fur-orange')) === '', 'back as drawn')
+  await waitFor(() => inLook('document.querySelector("[data-slots]").hidden'), 'the slots put away')
+  assert.equal(await drawing(), calicoTalking, 'the calico drawing as it was')
+  console.log('ok - each coat keeps its own colourway')
+
+  // Another animal has colourways of its own, and its bed a colour: the
+  // cockatiel as a whiteface on a walnut branch, the lines following; then in
+  // colours of its own, picked by its parts.
+  const named = what => inLook(`document.querySelector("[data-named=${what}]").textContent`)
+  const titles = what => inLook(`[...document.querySelectorAll("[data-look=${what}] .swatch")].map(each => each.title).join()`)
+  await inLook('document.querySelector("[data-look=animal] [data-value=cockatiel]").click()')
+  await waitFor(async () => (await coat()) === 'cockatiel', 'the cockatiel')
+  await waitFor(async () => (await titles('coatWay')) === '原生灰,黃化,白面,肉桂,白子,自訂', "the cockatiel's colourways")
+  await waitFor(async () => (await titles('bed')) === '原木,白樺,胡桃木,灰木,自訂', 'its branches')
+  assert.equal(await inLook('document.querySelector("[data-bed-label]").textContent'), '棲木顏色')
+  assert.equal(await named('coatWay'), '原生灰')
+  assert.equal(await named('bed'), '原木')
+  assert.equal(await stageColour('--animal-grey'), '', 'as drawn')
+  await inLook('document.querySelector("[data-look=coatWay] [data-value=whiteface]").click()')
+  await waitFor(async () => (await stageColour('--animal-yellow')) === '#F4F2EE', 'a whiteface cockatiel on the desk')
+  assert.equal(await stageColour('--animal-cheek'), '#F4F2EE', 'its cheeks white too')
+  assert.equal(await stageColour('--animal-grey'), '#8E8C93', 'a cooler grey')
+  assert.match(await stageColour('--animal-yellow-line'), /^#[0-9A-F]{6}$/, 'a line that follows it')
+  assert.notEqual(await stageColour('--animal-yellow-line'), '#9F7E5D', 'not the drawn one')
+  assert.equal(prefs().coatWay.cockatiel, 'whiteface', 'kept for the cockatiel, for the Claude cat to follow')
+  assert.equal(prefs().coatWay.calico, 'calico', "the calico's kept apart")
+  await waitFor(async () => (await pictureColour('--animal-yellow')) === '#F4F2EE', 'the picture in it too')
+  await waitFor(async () => (await named('coatWay')) === '白面', 'named 白面')
+  await inLook('document.querySelector("[data-look=bed] [data-value=walnut-branch]").click()')
+  await waitFor(async () => (await stageColour('--animal-perch')) === '#7E573F', 'a walnut branch')
+  assert.match(await stageColour('--animal-perch-line'), /^#[0-9A-F]{6}$/, 'its grain following')
+  assert.deepEqual(prefs().bed, { cockatiel: 'walnut-branch' })
+  await waitFor(async () => (await named('bed')) === '胡桃木', 'named 胡桃木')
+  await wait(300)
+  fs.writeFileSync(path.join(shots, 'look-colour-cockatiel.png'), (await look.webContents.capturePage()).toPNG())
+  fs.writeFileSync(path.join(shots, 'pet-cockatiel-colours.png'), (await page.capturePage()).toPNG())
+
+  // Its own colours, by its parts: body, head and crest, cheeks; a branch of
+  // its own, from the walnut chosen.
+  await inLook('document.querySelector("[data-look=coatWay] .custom").click()')
+  await waitFor(pickerShown, 'the picker')
+  assert.deepEqual(
+    await inLook('[...document.querySelectorAll("[data-slots] .slot")].map(slot => [slot.textContent, slot.classList.contains("open")])'),
+    [['身體', true], ['頭和頭冠', false], ['臉頰', false]],
+  )
+  await typeColour('#5B8C5A')
+  await waitFor(async () => (await stageColour('--animal-grey')) === '#5B8C5A', 'a body of its own')
+  assert.equal(prefs().coatCustom.cockatiel.grey, '#5B8C5A')
+  await inLook('document.querySelectorAll("[data-slots] .slot")[2].click()')
+  await typeColour('#F2A7B5')
+  await waitFor(async () => (await stageColour('--animal-cheek')) === '#F2A7B5', 'pink cheeks')
+  assert.equal(prefs().coatCustom.cockatiel.cheek, '#F2A7B5')
+  await inLook('document.querySelector("#picker .done").click()')
+  await waitFor(async () => !(await pickerShown()), 'the picker put away')
+  await inLook('document.querySelector("[data-look=bed] .custom").click()')
+  await waitFor(async () => prefs().bed.cockatiel === 'custom', 'a branch of its own')
+  assert.equal(prefs().bedCustom.cockatiel, '#7E573F', 'starting from the walnut chosen')
+  await waitFor(pickerShown, "the branch's picker")
+  await typeColour('#3A6EA5')
+  await waitFor(async () => (await stageColour('--animal-perch')) === '#3A6EA5', 'the branch in it')
+  await waitFor(async () => (await named('bed')) === '自訂', 'named 自訂')
+  await inLook('document.querySelector("#picker .done").click()')
+  await waitFor(async () => !(await pickerShown()), 'the picker put away')
+  console.log('ok - the cockatiel takes a colourway and a branch, and colours of its own by its parts')
+
+  // The cat again: none of the cockatiel's colours, which are kept for it.
+  await inLook('document.querySelector("[data-look=animal] [data-value=cat]").click()')
+  await waitFor(async () => (await coat()) === 'calico', 'the cat again')
+  await waitFor(async () => (await stageColour('--animal-perch')) === '', "none of the cockatiel's colours")
+  assert.equal(await stageColour('--animal-grey'), '')
+  await waitFor(async () => (await titles('coatWay')) === '三花,淡三花,奶茶三花,自訂', "the calico's colourways")
+  assert.equal(await drawing(), calicoTalking, 'the calico drawing as it was')
+  assert.equal(prefs().coatWay.cockatiel, 'custom', "the cockatiel's kept for it")
+  await inLook('window.look.set({ bed: "walnut-branch" })')
+  await wait(200)
+  assert.equal(prefs().bed.cockatiel, 'custom', 'the cat has no bed to choose')
+  console.log("ok - the cat again has none of the other animal's colours")
+
+  // A cushion of one's own: it starts in the cushion chosen, then follows the picker.
+  await inLook('document.querySelector("[data-look=cushion] .custom").click()')
+  await waitFor(async () => prefs().cushion === 'custom', 'the cushion of its own')
+  assert.equal(prefs().cushionCustom, '#B84C67', 'starting from the berry chosen')
+  await waitFor(pickerFits, 'the cushion\'s picker inside the window, clear of the picture')
+  await typeColour('#3A6EA5')
+  await waitFor(async () => (await stageColour('--cushion')) === '#3A6EA5', 'the cushion in it')
+  const seam = await stageColour('--cushion-seam')
+  assert.match(seam, /^#[0-9A-F]{6}$/)
+  assert.notEqual(seam, '#3A6EA5', 'its seams a shade apart')
+  await waitFor(async () => (await inLook('document.querySelector("[data-named=cushion]").textContent')) === '自訂', 'named 自訂')
+  await waitFor(async () => (await pictureColour('--cushion')) === '#3A6EA5', "the picture's cushion too")
+  assert.equal(await inLook('document.getElementById("stand").classList.contains("lying")'), true, 'the picture on the cushion')
+  await waitFor(
+    async () => (await inLook('getComputedStyle(document.querySelector("#stand path")).fill')) === 'rgb(58, 110, 165)',
+    'the picture drawn on it',
+  )
+  await wait(300)
+  fs.writeFileSync(path.join(shots, 'look-colour-cushion.png'), (await look.webContents.capturePage()).toPNG())
+  await inLook('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
+  await waitFor(async () => !(await pickerShown()), 'Esc puts the picker away')
+  await inLook('document.querySelector("[data-look=cushion] [data-value=berry]").click()')
+  await waitFor(async () => (await stageColour('--cushion')) === '#B84C67', 'the berry cushion again')
+  assert.equal(await inLook('document.querySelector("[data-look=cushion] .custom").classList.contains("empty")'), false, 'its own colour kept')
+  console.log('ok - a cushion of one\'s own colour, its seams to match')
+
+  // A label of one's own for the cans.
+  await inLook('document.querySelector("[data-look=canLabel] .custom").click()')
+  await waitFor(pickerShown, 'the label\'s picker')
+  await waitFor(pickerFits, 'the label\'s picker inside the window, clear of the picture')
+  await typeColour('#5B8C5A')
+  await waitFor(async () => (await inPage("canStand.style.getPropertyValue('--label')")) === '#5B8C5A', 'the cans\' label in it')
+  const ownLabel = JSON.parse(fs.readFileSync(path.join(root, 'user-data', 'settings.json'), 'utf8'))
+  assert.deepEqual([ownLabel.canLabel, ownLabel.canLabelCustom], ['custom', '#5B8C5A'], 'kept for next time')
+  await waitFor(async () => (await pictureColour('--label')) === '#5B8C5A', 'the picture\'s cans too')
+  fs.writeFileSync(path.join(shots, 'look-colour-label.png'), (await look.webContents.capturePage()).toPNG())
+  await inLook('document.querySelector("[data-look=size] [data-value=medium]").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))')
+  await waitFor(async () => !(await pickerShown()), 'a click elsewhere puts the picker away')
+  // The window asks only for colours, and furs the coat has.
+  await inLook('window.look.set({ cushionCustom: "blue", canLabelCustom: "#12345", coatFur: { fur: "tail", colour: "#123456" }, coatWay: "lion" })')
+  await wait(200)
+  assert.equal(prefs().cushionCustom, '#3A6EA5', 'a colour that is not one is refused')
+  assert.equal(prefs().coatWay.calico, 'calico', 'a colourway the coat lacks is refused')
+  assert.equal(prefs().coatCustom.calico.tail, undefined, 'a fur the coat lacks is refused')
+  console.log('ok - a label of one\'s own colour, and only colours are taken')
   look.close()
 
   report('awake', 'resting', Date.now(), true)
