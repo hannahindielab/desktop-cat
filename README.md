@@ -43,6 +43,8 @@ A cat that lives on your Windows desktop and follows what Claude Code is doing i
 
 **用過壓縮檔版（1.24.0 以前）**：請 Claude 幫你安裝一次新的安裝檔，之後就會自動檢查更新。Claude 會先關掉舊的貓再安裝，裝好後刪掉舊的資料夾和舊捷徑；設定會自動沿用，開機自動啟動也會改成新的。
 
+**Linux 版**：由 [@sgeric910601](https://github.com/sgeric910601) 製作，放在 [linux 分支](https://github.com/hannahindielab/desktop-cat/tree/linux)，支援 X11 桌面（例如 Ubuntu 24.04 的「GNOME on Xorg」）。它停在 1.24.0，沒有玄鳳鸚鵡，也不會自動更新；沒有現成的安裝檔，請把 https://github.com/hannahindielab/desktop-cat/tree/linux 貼給 Claude，請它幫你打包安裝。
+
 ## 隱私
 
 桌面貓和外掛都只在你的電腦上運作，不會把你的資料傳出去。桌面貓只有每天到 GitHub 看一次有沒有新版本（右鍵選單的「自動檢查更新」可以關掉），外掛本身不連網路。外掛會在 `~/.desktop-cat/` 寫入很小的狀態檔（每個對話目前在做什麼），桌面貓讀它來換姿勢；摸頭時桌面貓寫一個小檔，外掛讀到後把稱讚當成一則訊息送進對話。罐罐用的用量（5 小時和每週用了幾 %、什麼時候重設）由外掛寫在 `usage.json`。選的花色、坐墊顏色、貓語氣開關和語言記在同一個資料夾的 `prefs.json`，兩邊共用。
@@ -108,6 +110,8 @@ npm run package
 > The app isn't code-signed. Your browser may warn that the file isn't commonly downloaded; choose to keep it. The first time you open it, Windows may show "Windows protected your PC". Choose "More info" → "Run anyway".
 
 **Used the zip version (1.24.0 or earlier)?** Ask Claude to install the new installer once, and it checks for updates from then on. Claude closes the old cat before installing, then deletes the old folder and old shortcuts; your settings carry over, and Run at startup moves to the new copy.
+
+**Linux version**: made by [@sgeric910601](https://github.com/sgeric910601), on the [linux branch](https://github.com/hannahindielab/desktop-cat/tree/linux), for X11 desktops (such as "GNOME on Xorg" on Ubuntu 24.04). It stays at 1.24.0, without the cockatiel or automatic updates. There is no installer to download: paste https://github.com/hannahindielab/desktop-cat/tree/linux into Claude and ask it to build and install Desktop Cat for you.
 
 ### Privacy
 
